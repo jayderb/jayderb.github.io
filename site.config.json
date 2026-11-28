@@ -154,5 +154,15 @@
       "public": false,
       "detail": "twitter:site is omitted until a real handle exists. Do not invent one."
     }
-  ]
+  ],
+  "campaignVideo": {
+    "name": "Krint Tufwale cropped leather jacket campaign",
+    "description": "Short campaign film of the Krint Tufwale cropped leather jacket.",
+    "contentUrl": "/videos/kt-cropped-jacket.mp4",
+    "thumbnailUrl": "/videos/kt-cropped-jacket.jpg",
+    "uploadDate": "2026-11-28",
+    "duration": "PT19.2S",
+    "width": 1080,
+    "height": 1920
+  }
 }
