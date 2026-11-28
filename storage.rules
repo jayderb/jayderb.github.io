@@ -1,11 +1,10 @@
 rules_version = '2';
 
 // Prototype Storage rules. Not deployed from this repo.
-// Product images are public only when the matching Firestore product
-// document is published and not archived. Writes require an admin
-// (custom claim admin: true, or an admins/{uid} document).
-// The seller desk in this repo uploads through the API instead,
-// because Firebase Storage is not enabled yet.
+// Do not turn Storage on for this project: the free Spark plan cannot
+// use Cloud Storage (that needs Blaze). The seller desk compresses
+// uploads and the API stores them in Firestore, then serves
+// GET /api/images/:id. These rules are unused.
 
 service firebase.storage {
   match /b/{bucket}/o {

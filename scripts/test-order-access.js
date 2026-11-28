@@ -9,6 +9,7 @@ const http = require('http');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-orders-'));
 process.env.DATABASE_PATH = path.join(dir, 'orders.db');
+process.env.DATA_BACKEND = 'sqlite';
 process.env.JWT_SECRET = 'order-access-test-secret';
 process.env.PASSWORD_BREACH_CHECK = 'off';
 process.env.EMAIL_DISABLED = 'true';

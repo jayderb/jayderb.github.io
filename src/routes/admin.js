@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const { signAdminToken } = require('../auth');
 const { requireAdmin } = require('../middleware/requireAdmin');
 const { listOrders, updateOrderStatus } = require('../db/database');
+const { route } = require('../http');
 
 const router = express.Router();
 
@@ -34,11 +35,11 @@ router.use('/admin', (req, res, next) => {
     next();
 });
 
-router.get('/admin/session', requireAdmin, (req, res) => {
+router.get('/admin/session', requireAdmin, route(async (req, res) => {
     res.json({ ok: true, email: req.admin && req.admin.email ? req.admin.email : '' });
-});
+}));
 
-router.post('/admin/login', adminLoginLimiter, (req, res) => {
+router.post('/admin/login', adminLoginLimiter, route(async (req, res) => {
     if (!process.env.ADMIN_PASSWORD) {
         return res.status(404).json({ error: 'Not found.' });   // stays off until configured
     }
@@ -46,13 +47,13 @@ router.post('/admin/login', adminLoginLimiter, (req, res) => {
         return res.status(401).json({ error: 'Incorrect password.' });
     }
     return res.json({ success: true, token: signAdminToken() });
-});
+}));
 
-router.get('/admin/orders', requireAdmin, (req, res) => {
-    res.json({ orders: listOrders(), statuses: STATUSES });
-});
+router.get('/admin/orders', requireAdmin, route(async (req, res) => {
+    res.json({ orders: await listOrders(), statuses: STATUSES });
+}));
 
-router.patch('/admin/orders/:id', requireAdmin, (req, res) => {
+router.patch('/admin/orders/:id', requireAdmin, route(async (req, res) => {
     const id = Number(req.params.id);
     const status = String((req.body && req.body.status) || '');
 
@@ -62,10 +63,10 @@ router.patch('/admin/orders/:id', requireAdmin, (req, res) => {
     if (!STATUSES.includes(status)) {
         return res.status(400).json({ error: 'Unknown status.' });
     }
-    if (!updateOrderStatus(id, status)) {
+    if (!await updateOrderStatus(id, status)) {
         return res.status(404).json({ error: 'Order not found.' });
     }
     return res.json({ success: true, id, status });
-});
+}));
 
 module.exports = router;

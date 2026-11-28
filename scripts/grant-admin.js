@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Grant or revoke seller-desk access for an account that already exists.
    The person signs up on the site first. This only sets is_admin on the
-   SQLite row DATABASE_PATH points at — it does not create a password.
+   account the API is using (SQLite, or Firestore when that backend is on).
+   It does not create a password.
 
      node scripts/grant-admin.js seller@example.com
      node scripts/grant-admin.js seller@example.com --revoke
@@ -21,16 +22,23 @@ if (!email || email.startsWith('-')) {
     process.exit(1);
 }
 
-const user = getUserByEmail(email);
-if (!user) {
-    console.error(`No account for ${email}. They need to sign up on the site first.`);
-    process.exit(1);
+async function main() {
+    const user = await getUserByEmail(email);
+    if (!user) {
+        console.error(`No account for ${email}. They need to sign up on the site first.`);
+        process.exit(1);
+    }
+
+    const ok = await setUserAdmin(user.id, !revoke);
+    if (!ok) {
+        console.error('Could not update that account.');
+        process.exit(1);
+    }
+
+    console.log(revoke ? `Admin removed from ${user.email}.` : `Admin granted to ${user.email}.`);
 }
 
-const ok = setUserAdmin(user.id, !revoke);
-if (!ok) {
-    console.error('Could not update that account.');
+main().catch((err) => {
+    console.error(err);
     process.exit(1);
-}
-
-console.log(revoke ? `Admin removed from ${user.email}.` : `Admin granted to ${user.email}.`);
+});

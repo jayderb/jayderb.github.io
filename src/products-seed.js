@@ -56,35 +56,35 @@ function staticToRecord(product) {
     };
 }
 
-function seedMissing() {
+async function seedMissing() {
     const products = loadStaticProducts();
     let inserted = 0;
     for (const product of products) {
-        if (getProductRow(product.id)) continue;
-        writeProduct(staticToRecord(product));
+        if (await getProductRow(product.id)) continue;
+        await writeProduct(staticToRecord(product));
         inserted += 1;
     }
-    return { inserted, total: countProducts() };
+    return { inserted, total: await countProducts() };
 }
 
-function seedIfEmpty() {
-    if (countProducts() > 0) return { inserted: 0, total: countProducts() };
+async function seedIfEmpty() {
+    if (await countProducts() > 0) return { inserted: 0, total: await countProducts() };
     return seedMissing();
 }
 
 /* The group photograph was the first thumbnail. Point any row that
    still uses that file at the single-piece image in products.js.
    A main image chosen in the desk is left alone. */
-function retargetGroupThumbnails() {
+async function retargetGroupThumbnails() {
     const products = loadStaticProducts();
     let updated = 0;
     for (const product of products) {
-        const row = getProductRow(product.id);
+        const row = await getProductRow(product.id);
         if (!row || !product.image) continue;
         const current = String(row.image || '').replace(/^\.\//, '').replace(/^\//, '');
         const next = String(product.image).replace(/^\.\//, '').replace(/^\//, '');
         if (!current.endsWith('/hero.webp') || current === next) continue;
-        updateProductImage(product.id, next);
+        await updateProductImage(product.id, next);
         updated += 1;
     }
     return updated;

@@ -55,7 +55,7 @@ Every design decision throughout the website prioritizes:
 
 - Node.js 22 or 23 (`>=22 <25`)
 - Express
-- SQLite through `better-sqlite3`, with Node’s built-in `node:sqlite` when that native module is unavailable
+- SQLite through `better-sqlite3`, with Node’s built-in `node:sqlite` when that native module is unavailable. On Render the same API uses Cloud Firestore instead, because the free disk is wiped on restart
 - JSON Web Tokens (`jsonwebtoken`, HS256) for customer sessions and the seller page
 - `bcryptjs` for password hashes
 - Nodemailer over Gmail for contact messages, order notices, and password-reset mail
@@ -116,7 +116,10 @@ Git and GitHub hold the source.
 │   ├── notifications.js
 │   ├── passwordPolicy.js
 │   ├── products-catalog.js    Prices used when an order is placed
-│   ├── db/database.js         SQLite (users, orders, messages, resets)
+│   ├── db/database.js         SQLite or Firestore, chosen from the environment
+│   ├── db/sqlite.js           Local SQLite implementation
+│   ├── db/firestore-store.js  Cloud Firestore implementation
+│   ├── db/migrate.js          One-off copy from SQLite into Firestore
 │   ├── middleware/
 │   │   ├── requireAuth.js
 │   │   └── requireAdmin.js
@@ -175,7 +178,7 @@ An empty database is filled from `products.js` when the API starts. To add any s
 npm run seed
 ```
 
-Images uploaded in the desk are stored in `data/uploads` and served at `/api/media/…`. On Render’s free disk those files disappear when the service restarts. The Cropped Jacket photographs are files in `images/products/cropped-jacket/` and ship with the site.
+Images uploaded in the desk are resized in the browser to about 1200 pixels and compressed to WebP under 300 KB. With Firestore turned on they are stored in an `images` collection and served at `GET /api/images/:id` (long cache, ETag). A file that was already on disk is copied by `npm run migrate:firestore`; if it is large it is split into chunks so each document stays under Firestore’s 1 MB limit. With SQLite they stay in `data/uploads` and are served at `/api/media/…`. Photographs that already live in `images/products/` (including the Cropped Jacket) stay static files on Firebase Hosting. Cloud Storage is not used: the free Spark plan does not include it.
 
 `npm run seo` writes the static `/pieces/` pages, sitemap, JSON-LD and `llms.txt` from `products.js`. It also adds `?v=` to each local CSS and JS link, from a short hash of that file. Firebase Hosting keeps those files for about an hour, so run `npm run seo` after a stylesheet or script edit and deploy Hosting again. Otherwise a visitor can keep the previous file. Saving a piece in the desk does **not** rewrite those files. After catalogue edits that should be in search results, with the API running:
 
@@ -187,7 +190,50 @@ That reads `http://localhost:4000/api/products` (or `CATALOG_URL`) and regenerat
 
 ### Firebase rules
 
-`firestore.rules` and `storage.rules` are in the repo and named from `firebase.json`. They are a prototype for when Firestore and Storage are turned on: anyone can read a published product, and only an admin (custom claim `admin: true`, or a document `admins/{uid}`) can write products or images. They are not deployed by this project. The desk you use today is enforced by the API, not by those rules. Review the rules before you deploy them. Deploying them does not move the catalogue into Firestore.
+`firestore.rules` denies every client read and write. The shop never talks to Firestore; the Render API uses the Admin SDK, which bypasses the rules. Deploy the rules and the indexes before the API starts writing:
+
+```bash
+npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes --project krinttufwale-001
+```
+
+Review the rules before you deploy them. `storage.rules` is unused. Do not enable Cloud Storage: that requires the paid Blaze plan.
+
+### Persistence on the free tier
+
+Render’s free disk is wiped whenever the service restarts, so SQLite and `data/uploads` do not last there. A Render persistent disk is paid. Cloud Firestore on the Spark plan is free (50,000 reads, 20,000 writes and 1 GiB a day). The API uses it when `FIREBASE_SERVICE_ACCOUNT` is set. Set `DATA_BACKEND=sqlite` to force the local file (development and `npm run test:orders`). Set `DATA_BACKEND=firestore` to require Firestore even if you also have a SQLite file.
+
+The product list is cached in the API process for a minute, and dropped whenever the desk saves a piece, so a shop page does not read the whole catalogue on every request. Orders are read by user id, not by scanning the collection.
+
+**Create the key**
+
+1. Open [the Firebase console](https://console.firebase.google.com/project/krinttufwale-001) for project `krinttufwale-001`. Stay on the Spark plan. Do not upgrade to Blaze and do not enable Storage.
+2. Build → Firestore Database → Create database. Choose production mode and a region close to you (for example `europe-west1`). This is the standard Firestore database the Admin SDK uses. If a database is already there, use that one.
+3. Project settings (the gear) → Service accounts → Generate new private key. Download the JSON and keep it off git.
+4. Turn it into one line if Render mangles the JSON: `base64 -w 0 the-key.json` on Linux, or `base64 -i the-key.json | tr -d '\n'` on macOS.
+
+**Render**
+
+In the Render service → Environment, set:
+
+| Name | Value |
+| --- | --- |
+| `FIREBASE_SERVICE_ACCOUNT` | The JSON, or the base64 from the step above |
+| `FIREBASE_PROJECT_ID` | `krinttufwale-001` (optional when the JSON includes `project_id`) |
+| `DATA_BACKEND` | `firestore` (optional: this is already the choice when the key is set) |
+
+Leave `ADMIN_EMAILS` and `ADMIN_PASSWORD` as they are. `ADMIN_EMAILS` still promotes only accounts that already exist, on startup. `ADMIN_PASSWORD` still opens the desk when it is set. Redeploy or restart the service after saving the variables.
+
+**Copy what you still have**
+
+If a SQLite file survived (a laptop copy, or the file at `DATABASE_PATH` before a restart), from a machine that has that file and the key:
+
+```bash
+npm run migrate:firestore
+```
+
+That writes users, orders, order history, products, contact messages, password-reset tokens and `data/uploads` into Firestore. Run it again and it overwrites the same documents. A restart on Render that already wiped the disk has nothing left to copy; new signups and orders after the switch are stored in Firestore and survive the next restart.
+
+Deploy the rules and indexes (the command above) once, from a machine where `npx firebase-tools` is logged in (`npx firebase-tools login`). The API does not deploy them itself.
 
 The SQLite file is created at `DATABASE_PATH` (default `./data/krint.db`). The `data/` folder and `.env` are gitignored.
 
@@ -199,7 +245,11 @@ Set these names in `.env`. Keep the values on your machine.
 | `WEB_PORT` | Port for `serve.dev.js` |
 | `ALLOWED_ORIGINS` | Comma-separated front-end origins allowed by CORS |
 | `NODE_ENV` | In production, `ALLOWED_ORIGINS` must be set |
-| `DATABASE_PATH` | SQLite file path |
+| `DATABASE_PATH` | SQLite file path, used when the backend is SQLite |
+| `DATA_BACKEND` | `firestore` or `sqlite`. Unset: Firestore when `FIREBASE_SERVICE_ACCOUNT` or the emulator is set, otherwise SQLite |
+| `FIREBASE_SERVICE_ACCOUNT` | Service account JSON, or base64 of that JSON. Not committed |
+| `FIREBASE_PROJECT_ID` | `krinttufwale-001`. Optional when the key contains `project_id` |
+| `FIRESTORE_EMULATOR_HOST` | Set by the Firebase emulator. Leave it unset on Render |
 | `JWT_SECRET` | Signs customer and seller tokens |
 | `ADMIN_PASSWORD` | Optional seller passphrase. Leave it unset to use account admins only |
 | `ADMIN_EMAILS` | On startup, mark these existing accounts as admin |

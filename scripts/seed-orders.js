@@ -7,6 +7,8 @@
 */
 
 require('dotenv').config();
+// This script writes SQL. It always uses the local SQLite file.
+process.env.DATA_BACKEND = 'sqlite';
 process.env.PASSWORD_BREACH_CHECK = process.env.PASSWORD_BREACH_CHECK || 'off';
 
 const bcrypt = require('bcryptjs');

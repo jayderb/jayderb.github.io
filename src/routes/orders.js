@@ -24,6 +24,7 @@ const {
 } = require('../db/database');
 const { requireAuth } = require('../middleware/requireAuth');
 const catalog = require('../products-catalog');
+const { route } = require('../http');
 
 const router = express.Router();
 
@@ -95,11 +96,11 @@ function parsePage(raw, fallback, max) {
     return value;
 }
 
-function rememberDelivery(userId, phone, deliveryAddress) {
+async function rememberDelivery(userId, phone, deliveryAddress) {
     try {
-        const account = getUserById(userId);
+        const account = await getUserById(userId);
         if (!account || (account.phone && account.delivery_address)) return;
-        updateUserProfile(userId, {
+        await updateUserProfile(userId, {
             name: account.name,
             phone: account.phone || phone,
             deliveryAddress: account.delivery_address || deliveryAddress,
@@ -109,7 +110,7 @@ function rememberDelivery(userId, phone, deliveryAddress) {
     }
 }
 
-function validateOrderItems(rawItems) {
+async function validateOrderItems(rawItems) {
     const errors = {};
     const items = [];
 
@@ -124,7 +125,7 @@ function validateOrderItems(rawItems) {
     }
 
     for (const raw of rawItems) {
-        const product = catalog.getProductById(raw && raw.id);
+        const product = await catalog.getProductById(raw && raw.id);
         const qty = Number(raw && raw.qty);
         const size = raw && typeof raw.size === "string" ? raw.size : "";
         const color = raw && typeof raw.color === "string" ? raw.color : "";
@@ -171,7 +172,7 @@ function validateOrderItems(rawItems) {
     return { errors, items };
 }
 
-router.post('/orders', orderLimiter, requireAuth, (req, res) => {
+router.post('/orders', orderLimiter, requireAuth, route(async (req, res) => {
     const phone = (req.body.phone || '').trim();
     const deliveryAddress = (req.body.deliveryAddress || '').trim();
 
@@ -210,7 +211,7 @@ router.post('/orders', orderLimiter, requireAuth, (req, res) => {
         }
     }
 
-    const { errors: itemErrors, items } = validateOrderItems(req.body.items);
+    const { errors: itemErrors, items } = await validateOrderItems(req.body.items);
     Object.assign(errors, itemErrors);
 
     if (Object.keys(errors).length > 0) {
@@ -234,24 +235,24 @@ router.post('/orders', orderLimiter, requireAuth, (req, res) => {
 
     let orderId;
     try {
-        orderId = createOrder(orderData);
+        orderId = await createOrder(orderData);
     } catch (err) {
         console.error('Order insert failed:', err);
         return res.status(500).json({ error: 'Could not save your order. Please try again.' });
     }
 
     notifySeller(orderId);   // not awaited: the customer shouldn't wait on Gmail
-    rememberDelivery(req.user.id, phone, deliveryAddress);
+    await rememberDelivery(req.user.id, phone, deliveryAddress);
 
     return res.status(201).json({
         success: true,
         orderId,
         totalZmw,
     });
-});
+}));
 
 // Registered before /orders/:id so "mine" is never treated as an id.
-router.get('/orders/mine', privateOrder, requireAuth, (req, res) => {
+router.get('/orders/mine', privateOrder, requireAuth, route(async (req, res) => {
     const page = parsePage(req.query.page, 1, 10000);
     const limit = parsePage(req.query.limit, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
     if (!page || !limit) {
@@ -275,13 +276,13 @@ router.get('/orders/mine', privateOrder, requireAuth, (req, res) => {
         return res.json({ orders: [], page, limit, total: 0, pages: 0 });
     }
 
-    const total = countOrdersForUser(req.user.id, filters);
-    const rows = listOrdersForUser(req.user.id, {
+    const total = await countOrdersForUser(req.user.id, filters);
+    const rows = await listOrdersForUser(req.user.id, {
         ...filters,
         limit,
         offset: (page - 1) * limit,
     });
-    const history = getOrderHistoryMap(rows.map((order) => order.id));
+    const history = await getOrderHistoryMap(rows.map((order) => order.id));
     const orders = rows.map((order) => presentOrder(order, history[Number(order.id)] || []));
 
     return res.json({
@@ -291,16 +292,16 @@ router.get('/orders/mine', privateOrder, requireAuth, (req, res) => {
         total,
         pages: total === 0 ? 0 : Math.ceil(total / limit),
     });
-});
+}));
 
-router.get('/orders/:id', privateOrder, requireAuth, (req, res) => {
+router.get('/orders/:id', privateOrder, requireAuth, route(async (req, res) => {
     const id = Number(req.params.id);
 
     if (!Number.isInteger(id) || id < 1) {
         return res.status(400).json({ error: 'Invalid order id.' });
     }
 
-    const order = getOrder(id);
+    const order = await getOrder(id);
 
     // 404 (not 403) so the API never confirms other users' orders exist.
     // user_id is compared as a number: SQLite may hand it back as a bigint.
@@ -308,8 +309,8 @@ router.get('/orders/:id', privateOrder, requireAuth, (req, res) => {
         return res.status(404).json({ error: 'Order not found.' });
     }
 
-    const history = getOrderHistoryMap([order.id]);
+    const history = await getOrderHistoryMap([order.id]);
     return res.json({ order: presentOrder(order, history[Number(order.id)] || []) });
-});
+}));
 
 module.exports = router;
