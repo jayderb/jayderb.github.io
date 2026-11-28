@@ -718,6 +718,12 @@ if (checkoutForm && typeof Cart !== "undefined") {
         if (currentUser && currentUser.name) {
             el.textContent = `Ordering as ${currentUser.name} (${currentUser.email})`;
             el.hidden = false;
+            if (phoneInput && !phoneInput.value && currentUser.phone) {
+                phoneInput.value = currentUser.phone;
+            }
+            if (addressInput && !addressInput.value && currentUser.deliveryAddress) {
+                addressInput.value = currentUser.deliveryAddress;
+            }
         } else {
             el.hidden = true;
         }
@@ -725,6 +731,9 @@ if (checkoutForm && typeof Cart !== "undefined") {
     renderOrderingAs();
     // Re-render when the session check resolves (or the user signs out)
     document.addEventListener("kt:auth", renderOrderingAs);
+    if (typeof KTAuth !== "undefined" && KTAuth.ready) {
+        KTAuth.ready.then(renderOrderingAs);
+    }
 
     function setCheckoutError(message) {
     if (!checkoutStatus) return;
@@ -972,6 +981,9 @@ if (orderContent && typeof KTAuth !== "undefined") {
             document.getElementById("orderTotal").textContent =
                 formatZMW(order.total_zmw);
 
+            const trackLink = document.getElementById("orderTrackLink");
+            if (trackLink) trackLink.href = `order.html?id=${order.id}`;
+
             showOrderState("content");
 
         } catch (err) {
@@ -1091,6 +1103,29 @@ const contactForm = document.querySelector('.contact-form form');
 const statusDiv = document.getElementById('form-status');
 
 if (contactForm && statusDiv) {
+    const orderRef = new URLSearchParams(location.search).get('order');
+    if (orderRef && /^KT-\d{1,8}$/i.test(orderRef.trim())) {
+        const ref = orderRef.trim().toUpperCase();
+        const subject = contactForm.querySelector('[name="subject"]');
+        const message = contactForm.querySelector('[name="message"]');
+        if (subject) {
+            const support = Array.from(subject.options).find((option) => option.value === 'Customer Support');
+            if (support) subject.value = support.value;
+        }
+        if (message && !message.value.trim()) {
+            message.value = `I need help with order ${ref}.\n\n`;
+        }
+        if (typeof KTAuth !== 'undefined') {
+            KTAuth.ready.then((user) => {
+                if (!user) return;
+                const name = contactForm.querySelector('[name="name"]');
+                const email = contactForm.querySelector('[name="email"]');
+                if (name && !name.value) name.value = user.name || '';
+                if (email && !email.value) email.value = user.email || '';
+            });
+        }
+    }
+
     contactForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 

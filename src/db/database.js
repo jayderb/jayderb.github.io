@@ -92,6 +92,34 @@ for (const sql of [
     try { db.exec(sql); } catch (err) { /* column already exists */ }
 }
 
+/* One row each time an order is placed or an admin changes its
+   status. Existing orders only get a 'placed' row (dated with
+   the order itself) so we never invent later status times. */
+db.exec(`
+    CREATE TABLE IF NOT EXISTS order_status_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+`);
+
+db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_order_status_history_order
+    ON order_status_history (order_id, id)
+`);
+
+function backfillPlacedHistory() {
+    db.prepare(`
+        INSERT INTO order_status_history (order_id, status, created_at)
+        SELECT id, 'placed', COALESCE(created_at, datetime('now'))
+        FROM orders
+        WHERE id NOT IN (SELECT order_id FROM order_status_history)
+    `).run();
+}
+
+backfillPlacedHistory();
+
 db.exec(`
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -198,10 +226,25 @@ try {
     // Column already exists
 }
 
+try {
+    db.exec(`ALTER TABLE users ADD COLUMN delivery_address TEXT`);
+} catch (err) {
+    // Column already exists
+}
+
 function getUserById(id) {
     return db
-        .prepare(`SELECT id, name, email, phone, created_at, is_admin FROM users WHERE id = ?`)
+        .prepare(`SELECT id, name, email, phone, delivery_address, created_at, is_admin FROM users WHERE id = ?`)
         .get(id);
+}
+
+function updateUserProfile(id, { name, phone, deliveryAddress }) {
+    const result = db.prepare(`
+        UPDATE users
+        SET name = ?, phone = ?, delivery_address = ?
+        WHERE id = ?
+    `).run(name, phone || null, deliveryAddress || null, id);
+    return result.changes > 0;
 }
 
 function setUserAdmin(id, isAdmin) {
@@ -237,25 +280,65 @@ function promoteExistingAdminEmails() {
    Orders
    ------------------------------------------------------------ */
 
+// better-sqlite3 has transaction(); the Node sqlite fallback does not.
+function inTransaction(fn) {
+    if (typeof db.transaction === 'function') {
+        return db.transaction(fn)();
+    }
+    db.exec('BEGIN');
+    try {
+        const value = fn();
+        db.exec('COMMIT');
+        return value;
+    } catch (err) {
+        try { db.exec('ROLLBACK'); } catch (rollbackErr) { /* already closed */ }
+        throw err;
+    }
+}
+
+function recordStatus(orderId, status) {
+    db.prepare(`
+        INSERT INTO order_status_history (order_id, status)
+        VALUES (?, ?)
+    `).run(orderId, status);
+}
+
 // items is the server-verified snapshot:
-// [{ id, name, qty, unitPriceZmw, lineTotalZmw }]
-function createOrder({ customerName, email, phone, deliveryAddress, items, totalZmw, userId }) {
-    const stmt = db.prepare(`
-        INSERT INTO orders (customer_name, email, phone, delivery_address, items_json, total_zmw, user_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
+// [{ id, name, qty, size, color, unitPriceZmw, lineTotalZmw }]
+function createOrder({
+    customerName,
+    email,
+    phone,
+    deliveryAddress,
+    deliveryLat,
+    deliveryLng,
+    items,
+    totalZmw,
+    userId,
+}) {
+    return inTransaction(() => {
+        const result = db.prepare(`
+            INSERT INTO orders (
+                customer_name, email, phone, delivery_address,
+                delivery_lat, delivery_lng, items_json, total_zmw, user_id
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+            customerName,
+            email,
+            phone || null,
+            deliveryAddress || null,
+            deliveryLat == null ? null : deliveryLat,
+            deliveryLng == null ? null : deliveryLng,
+            JSON.stringify(items),
+            totalZmw,
+            userId
+        );
 
-    const result = stmt.run(
-        customerName,
-        email,
-        phone || null,
-        deliveryAddress || null,
-        JSON.stringify(items),
-        totalZmw,
-        userId
-    );
-
-    return result.lastInsertRowid;
+        const orderId = Number(result.lastInsertRowid);
+        recordStatus(orderId, 'placed');
+        return orderId;
+    });
 }
 
 function markOrderNotified(id) {
@@ -268,27 +351,88 @@ function getUnnotifiedOrderIds() {
         .map((row) => row.id);
 }
 
+function unpackOrder(row) {
+    if (!row) return null;
+    const { items_json, ...order } = row;
+    let items = [];
+    try {
+        const parsed = JSON.parse(items_json);
+        items = Array.isArray(parsed) ? parsed : [];
+    } catch (err) {
+        items = [];
+    }
+    return { ...order, items };
+}
+
 function getOrder(id) {
     const row = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
-
-    if (!row) return null;
-
-    // Unpack the item snapshot so callers get a plain items array
-    const { items_json, ...order } = row;
-
-    return { ...order, items: JSON.parse(items_json) };
+    return unpackOrder(row);
 }
 
 function listOrders() {
     const rows = db.prepare(`SELECT * FROM orders ORDER BY id DESC LIMIT 200`).all();
-    return rows.map(({ items_json, ...order }) => ({ ...order, items: JSON.parse(items_json) }));
+    return rows.map(unpackOrder);
 }
 
 function updateOrderStatus(id, status) {
-    const exists = db.prepare(`SELECT id FROM orders WHERE id = ?`).get(id);
-    if (!exists) return false;
-    db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).run(status, id);
-    return true;
+    return inTransaction(() => {
+        const row = db.prepare(`SELECT id, status FROM orders WHERE id = ?`).get(id);
+        if (!row) return false;
+        if (row.status !== status) {
+            db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).run(status, id);
+            recordStatus(id, status);
+        }
+        return true;
+    });
+}
+
+function orderWhere(userId, { status, orderId } = {}) {
+    const clauses = ['user_id = ?'];
+    const params = [userId];
+    if (status) {
+        clauses.push('status = ?');
+        params.push(status);
+    }
+    if (orderId != null) {
+        clauses.push('id = ?');
+        params.push(orderId);
+    }
+    return { where: clauses.join(' AND '), params };
+}
+
+function countOrdersForUser(userId, filters) {
+    const { where, params } = orderWhere(userId, filters);
+    const row = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE ${where}`).get(...params);
+    return row ? Number(row.n) : 0;
+}
+
+function listOrdersForUser(userId, { status, orderId, limit, offset }) {
+    const { where, params } = orderWhere(userId, { status, orderId });
+    const rows = db.prepare(`
+        SELECT * FROM orders
+        WHERE ${where}
+        ORDER BY datetime(created_at) DESC, id DESC
+        LIMIT ? OFFSET ?
+    `).all(...params, limit, offset);
+    return rows.map(unpackOrder);
+}
+
+function getOrderHistoryMap(orderIds) {
+    const map = {};
+    if (!orderIds.length) return map;
+    const marks = orderIds.map(() => '?').join(', ');
+    const rows = db.prepare(`
+        SELECT order_id, status, created_at
+        FROM order_status_history
+        WHERE order_id IN (${marks})
+        ORDER BY datetime(created_at) ASC, id ASC
+    `).all(...orderIds.map(Number));
+    rows.forEach((row) => {
+        const key = Number(row.order_id);
+        if (!map[key]) map[key] = [];
+        map[key].push({ status: row.status, created_at: row.created_at });
+    });
+    return map;
 }
 
 // Only the SHA-256 of the emailed token is stored, never the token itself
@@ -324,6 +468,7 @@ module.exports = {
     createUser,
     getUserByEmail,
     getUserById,
+    updateUserProfile,
     setUserAdmin,
     promoteExistingAdminEmails,
     createOrder,
@@ -331,6 +476,10 @@ module.exports = {
     markOrderNotified,
     getUnnotifiedOrderIds,
     listOrders,
+    listOrdersForUser,
+    countOrdersForUser,
+    getOrderHistoryMap,
+    backfillPlacedHistory,
     updateOrderStatus,
     createPasswordReset,
     getValidPasswordReset,

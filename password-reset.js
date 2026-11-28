@@ -43,6 +43,12 @@
     const forgotForm = document.getElementById('forgotForm');
 
     if (forgotForm) {
+        const preset = new URLSearchParams(location.search).get('email');
+        const emailInput = forgotForm.querySelector('[name="email"]');
+        if (preset && emailInput && !emailInput.value && EMAIL_REGEX.test(preset.trim())) {
+            emailInput.value = preset.trim();
+        }
+
         forgotForm.addEventListener('submit', async (e) => {
             e.preventDefault();
 

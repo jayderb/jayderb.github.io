@@ -12,6 +12,9 @@ Disallow: /signup.html
 Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /order-confirmation.html
+Disallow: /profile.html
+Disallow: /order.html
+Disallow: /receipt.html
 Disallow: /product.html
 
 User-agent: GPTBot
@@ -24,6 +27,9 @@ Disallow: /signup.html
 Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /order-confirmation.html
+Disallow: /profile.html
+Disallow: /order.html
+Disallow: /receipt.html
 Disallow: /product.html
 
 User-agent: OAI-SearchBot
@@ -36,6 +42,9 @@ Disallow: /signup.html
 Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /order-confirmation.html
+Disallow: /profile.html
+Disallow: /order.html
+Disallow: /receipt.html
 Disallow: /product.html
 
 User-agent: PerplexityBot
@@ -48,6 +57,9 @@ Disallow: /signup.html
 Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /order-confirmation.html
+Disallow: /profile.html
+Disallow: /order.html
+Disallow: /receipt.html
 Disallow: /product.html
 
 User-agent: ClaudeBot
@@ -60,6 +72,9 @@ Disallow: /signup.html
 Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /order-confirmation.html
+Disallow: /profile.html
+Disallow: /order.html
+Disallow: /receipt.html
 Disallow: /product.html
 
 User-agent: Google-Extended
@@ -72,6 +87,9 @@ Disallow: /signup.html
 Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /order-confirmation.html
+Disallow: /profile.html
+Disallow: /order.html
+Disallow: /receipt.html
 Disallow: /product.html
 
 Sitemap: https://krinttufwale-001.web.app/sitemap.xml
