@@ -56,6 +56,7 @@ const KTAuth = (() => {
         user = null;
         window.KT_USER = null;
         renderAccountArea();
+        document.dispatchEvent(new CustomEvent('kt:auth'));
     }
 
     function cacheUser(user) {
@@ -95,6 +96,7 @@ const KTAuth = (() => {
         window.KT_USER = user;
         cacheUser(user);
         renderAccountArea();
+        document.dispatchEvent(new CustomEvent('kt:auth'));
     }
 
     function isLoggedIn() {
@@ -245,6 +247,7 @@ const KTAuth = (() => {
         panel.innerHTML = `
             <p class="account-panel-name">${safe(firstName(user.name))}</p>
             <p class="account-panel-email">${safe(user.email || '')}</p>
+            <a class="account-panel-admin" href="/profile.html">My Orders</a>
             ${user.isAdmin ? '<a class="account-panel-admin" href="/admin">Admin</a>' : ''}
             <button type="button" class="account-panel-signout" data-account-action="logout">
                 Sign Out

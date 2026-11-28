@@ -19,6 +19,7 @@ const {
     createUser,
     getUserByEmail,
     getUserById,
+    updateUserProfile,
     createPasswordReset,
     getValidPasswordReset,
     completePasswordReset,
@@ -85,10 +86,11 @@ function validateSignup(body) {
 function publicUser(row) {
     const email = row.email || '';
     return {
-        id: row.id,
+        id: Number(row.id),
         name: row.name,
         email,
         phone: row.phone || '',
+        deliveryAddress: row.delivery_address || '',
         isAdmin: Boolean(row.is_admin),
     };
 }
@@ -184,6 +186,43 @@ router.get('/auth/me', requireAuth, (req, res) => {
     }
 
     return res.json({ user: publicUser(user) });
+});
+
+router.patch('/auth/me', requireAuth, (req, res) => {
+    const current = getUserById(req.user.id);
+    if (!current) {
+        return res.status(401).json({ error: 'Account no longer exists.' });
+    }
+
+    const body = req.body || {};
+    const name = body.name !== undefined ? String(body.name).trim() : current.name;
+    const phone = body.phone !== undefined ? String(body.phone).trim() : (current.phone || '');
+    const deliveryAddress = body.deliveryAddress !== undefined
+        ? String(body.deliveryAddress).trim()
+        : (current.delivery_address || '');
+
+    const errors = {};
+    if (!name || name.length < 2 || name.length > 80) {
+        errors.name = 'Name must be 2–80 characters.';
+    }
+    if (phone && !PHONE_REGEX.test(phone)) {
+        errors.phone = 'Please enter a valid phone number.';
+    }
+    if (deliveryAddress && (deliveryAddress.length < 5 || deliveryAddress.length > 300)) {
+        errors.deliveryAddress = 'Delivery address must be 5–300 characters.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+        return res.status(400).json({ error: 'Validation failed', details: errors });
+    }
+
+    updateUserProfile(current.id, {
+        name,
+        phone: phone || null,
+        deliveryAddress: deliveryAddress || null,
+    });
+
+    return res.json({ user: publicUser(getUserById(current.id)) });
 });
 
 /* ------------------------------------------------------------
