@@ -3,7 +3,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { signAdminToken } = require('../auth');
 const { requireAdmin } = require('../middleware/requireAdmin');
-const { listOrders, getOrder, getAppSetting, setAppSetting, rejectOrderPayment } = require('../db/database');
+const { listOrders, getOrder, getAppSetting, setAppSetting, rejectOrderPayment, updateOrderStatus, getDeskSettings, saveDeskSettings } = require('../db/database');
 const { changeOrderStatus, notifyRejection } = require('../order-notices');
 const {
     ORDER_STATUSES,
@@ -13,7 +13,7 @@ const {
     paymentSettingsError,
     paymentPayload,
 } = require('../order-flow');
-const { listOrders, updateOrderStatus, getDeskSettings, saveDeskSettings } = require('../db/database');
+
 const { route } = require('../http');
 const { loadDeskSnapshot, invalidateDeskCache } = require('../desk-snapshot');
 const { computeAnalytics, summarizeCustomers, REVENUE_RULE } = require('../analytics');
@@ -21,7 +21,6 @@ const { computeAnalytics, summarizeCustomers, REVENUE_RULE } = require('../analy
 const router = express.Router();
 
 const STATUSES = ORDER_STATUSES;
-const STATUSES = ['pending', 'confirmed', 'paid', 'delivered', 'cancelled'];
 const RANGES = ['month', 'year', '30d', 'custom'];
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -159,9 +158,8 @@ router.put('/admin/settings/payment', requireAdmin, route(async (req, res) => {
     const error = paymentSettingsError(settings);
     if (error) return res.status(400).json({ error });
     await setAppSetting('payment', settings);
-    res.json({ settings, public: paymentPayload(settings) });
     invalidateDeskCache();
-    return res.json({ success: true, id, status });
+    return res.json({ settings, public: paymentPayload(settings) });
 }));
 
 router.get('/admin/analytics', requireAdmin, route(async (req, res) => {
