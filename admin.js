@@ -56,8 +56,7 @@
         delivered: 'Delivered',
         cancelled: 'Cancelled',
     };
-    const label = (s) => STATUS_LABELS[s] || (s.charAt(0).toUpperCase() + s.slice(1));
-    const label = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+    const label = (s) => STATUS_LABELS[s] || (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 
     function mapLinks(o) {
         if (o.delivery_lat == null || o.delivery_lng == null) return '';
