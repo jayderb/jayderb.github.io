@@ -4,8 +4,10 @@
 
    Loaded only on profile.html, order.html and receipt.html.
    Talks to GET /api/orders/mine and GET /api/orders/:id.
-   Local loading / empty / error states live on this page so
-   they can later be swapped for a shared loading bar.
+   Fetches go through KTAuth.authFetch, which uses the shared
+   fetch wrapper in ux.js (progress bar and cold-start notice).
+   Waiting states are skeletons. Results also use toasts.
+   Empty, missing and no-match states stay on the page.
    ============================================================ */
 
 (() => {
@@ -96,7 +98,12 @@
 
     function signInAgain() {
         const next = location.pathname + location.search;
+        if (window.KTUX) KTUX.markNavigation();
         location.href = `login.html?next=${encodeURIComponent(next)}`;
+    }
+
+    function toast(message, type) {
+        if (window.KTUX && message) KTUX.toast(message, { type: type || "info" });
     }
 
     async function readOrder(id) {
@@ -221,20 +228,28 @@
             const ok = window.Cart && Cart.addToCart(item.id, Number(item.qty) || 1, {
                 size: item.size,
                 color: item.color,
+                quiet: true,
             });
             if (ok) added += 1;
             else skipped.push(`${item.name} (could not be added)`);
         });
 
-        if (!notice) return;
-        notice.hidden = false;
+        let message = "";
+        let type = "info";
         if (added && skipped.length) {
-            notice.textContent = `Added ${added} ${added === 1 ? "piece" : "pieces"} to your bag. Skipped: ${skipped.join("; ")}.`;
+            message = `Added ${added} ${added === 1 ? "piece" : "pieces"} to your bag. Skipped: ${skipped.join("; ")}.`;
         } else if (added) {
-            notice.textContent = `Added ${added} ${added === 1 ? "piece" : "pieces"} to your bag.`;
+            message = `Added ${added} ${added === 1 ? "piece" : "pieces"} to your bag.`;
+            type = "success";
         } else {
-            notice.textContent = `Nothing was added. ${skipped.join("; ")}.`;
+            message = `Nothing was added. ${skipped.join("; ")}.`;
+            type = "error";
         }
+        if (notice) {
+            notice.hidden = false;
+            notice.textContent = message;
+        }
+        toast(message, type);
     }
 
     /* --------------------------------------------------------
@@ -266,7 +281,8 @@
                 status.textContent = "";
             }
             const button = form.querySelector("button[type='submit']");
-            if (button) button.disabled = true;
+            if (window.KTUX) KTUX.busy(button, true, "Saving…");
+            else if (button) button.disabled = true;
             try {
                 const res = await KTAuth.authFetch(`${API_BASE}/auth/me`, {
                     method: "PATCH",
@@ -284,10 +300,12 @@
                 }
                 if (!res.ok) {
                     const detail = data.details ? Object.values(data.details)[0] : data.error;
+                    const message = detail || "Could not save your details.";
                     if (status) {
                         status.hidden = false;
-                        status.textContent = detail || "Could not save your details.";
+                        status.textContent = message;
                     }
+                    toast(message, "error");
                     return;
                 }
                 if (data.user) KTAuth.setUser(data.user);
@@ -295,13 +313,17 @@
                     status.hidden = false;
                     status.textContent = "Saved.";
                 }
+                toast("Details saved.", "success");
             } catch (err) {
+                const message = "Network error. Please try again.";
                 if (status) {
                     status.hidden = false;
-                    status.textContent = "Network error. Please try again.";
+                    status.textContent = message;
                 }
+                toast(message, "error");
             } finally {
-                if (button) button.disabled = false;
+                if (window.KTUX) KTUX.busy(button, false);
+                else if (button) button.disabled = false;
             }
         });
     }
@@ -353,6 +375,7 @@
                 }
                 if (!res.ok) {
                     setState("ordersError");
+                    toast("We couldn't load your orders.", "error");
                     return;
                 }
                 const data = await res.json();
@@ -386,6 +409,7 @@
                 setState("ordersListWrap");
             } catch (err) {
                 setState("ordersError");
+                toast("We couldn't load your orders.", "error");
             }
         }
 
@@ -462,12 +486,14 @@
                 }
                 if (result.error || !result.order) {
                     showOnly(states, "orderError");
+                    toast("We couldn't load this order.", "error");
                     return;
                 }
                 paintDetail(result.order);
                 showOnly(states, "orderView");
             } catch (err) {
                 showOnly(states, "orderError");
+                toast("We couldn't load this order.", "error");
             }
         }
 
@@ -546,6 +572,7 @@
                 }
                 if (result.error || !result.order) {
                     showOnly(states, "receiptError");
+                    toast("We couldn't load this receipt.", "error");
                     return;
                 }
                 document.getElementById("receiptSheet").innerHTML = renderReceipt(result.order);
@@ -553,6 +580,7 @@
                 showOnly(states, "receiptReady");
             } catch (err) {
                 showOnly(states, "receiptError");
+                toast("We couldn't load this receipt.", "error");
             }
         }
 

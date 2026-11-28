@@ -51,6 +51,7 @@
 
     function renderList() {
         const list = $('productList');
+        list.removeAttribute('aria-busy');
         const shown = products.filter((product) => !product.archived);
         list.innerHTML = shown.length
             ? shown.map((product) => `
@@ -169,21 +170,53 @@
         showMainPreview();
     }
 
-    async function uploadFile(file) {
+    function uploadNote(input, text) {
+        if (!input || !input.parentElement) return;
+        let note = input.parentElement.querySelector('.kt-upload-note');
+        if (!note) {
+            note = document.createElement('p');
+            note.className = 'kt-upload-note';
+            note.setAttribute('role', 'status');
+            input.insertAdjacentElement('afterend', note);
+        }
+        note.textContent = text || '';
+        note.hidden = !text;
+    }
+
+    async function uploadFile(file, input) {
         const body = new FormData();
         body.append('image', file);
         const token = sessionStorage.getItem('kt_admin_token') || sessionStorage.getItem('kt_token') || '';
-        const res = await fetch(`${API_BASE}/admin/uploads`, {
-            method: 'POST',
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-            body,
-        });
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        uploadNote(input, 'Uploading…');
+        let res;
+        if (window.KTUX && KTUX.upload) {
+            res = await KTUX.upload(`${API_BASE}/admin/uploads`, {
+                method: 'POST',
+                headers,
+                body,
+                onProgress(fraction) {
+                    uploadNote(input, `Uploading… ${Math.round(fraction * 100)}%`);
+                },
+            });
+        } else {
+            res = await fetch(`${API_BASE}/admin/uploads`, { method: 'POST', headers, body });
+        }
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Could not upload that image.');
+        if (!res.ok) {
+            uploadNote(input, '');
+            throw new Error(data.error || 'Could not upload that image.');
+        }
+        uploadNote(input, 'Uploaded.');
+        setTimeout(() => uploadNote(input, ''), 1600);
         return data.url;
     }
 
     async function load() {
+        const list = $('productList');
+        if (list && !list.querySelector('.admin-product-row') && window.KTUX) {
+            KTUX.fillSkeleton(list, 4, 'products', 'Loading pieces…');
+        }
         const data = await window.KTAdmin.api('/admin/products');
         products = data.products || [];
         renderList();
@@ -261,11 +294,12 @@
         readVariantFields();
         input.disabled = true;
         try {
-            const url = await uploadFile(input.files[0]);
+            const url = await uploadFile(input.files[0], input);
             variants[index].images.push(url);
             renderVariants();
         } catch (err) {
             setFormError(err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
         } finally {
             input.disabled = false;
         }
@@ -274,25 +308,36 @@
     $('productMainFile').addEventListener('change', async () => {
         const file = $('productMainFile').files && $('productMainFile').files[0];
         if (!file) return;
+        const input = $('productMainFile');
+        input.disabled = true;
         try {
-            $('productImage').value = await uploadFile(file);
+            $('productImage').value = await uploadFile(file, input);
             showMainPreview();
             setFormError('');
         } catch (err) {
             setFormError(err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
+        } finally {
+            input.disabled = false;
         }
     });
 
     $('productArchive').addEventListener('click', async () => {
         if (!editingId) return;
         if (!window.confirm('Archive this piece? It leaves the shop, and you can still see it was removed.')) return;
+        const archiveBtn = $('productArchive');
+        if (window.KTUX) KTUX.busy(archiveBtn, true, 'Archiving…');
         try {
             await window.KTAdmin.api(`/admin/products/${encodeURIComponent(editingId)}`, { method: 'DELETE' });
             $('productForm').hidden = true;
             editingId = null;
             await load();
+            if (window.KTUX) KTUX.toast('Piece archived.', { type: 'success' });
         } catch (err) {
             setFormError(err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
+        } finally {
+            if (window.KTUX) KTUX.busy(archiveBtn, false);
         }
     });
 
@@ -327,6 +372,9 @@
             setFormError('Name needs at least 2 characters.');
             return;
         }
+        const saveBtn = event.submitter || $('productForm').querySelector('button[type="submit"]');
+        const wasEdit = Boolean(editingId);
+        if (window.KTUX) KTUX.busy(saveBtn, true, 'Saving…');
         try {
             if (editingId) {
                 await window.KTAdmin.api(`/admin/products/${encodeURIComponent(editingId)}`, {
@@ -342,8 +390,12 @@
             $('productForm').hidden = true;
             editingId = null;
             await load();
+            if (window.KTUX) KTUX.toast(wasEdit ? 'Piece saved.' : 'Piece added.', { type: 'success' });
         } catch (err) {
             setFormError(err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
+        } finally {
+            if (window.KTUX) KTUX.busy(saveBtn, false);
         }
     });
 
@@ -351,7 +403,9 @@
         try {
             await load();
         } catch (err) {
+            if (window.KTUX) KTUX.clearSkeleton($('productList'));
             setAlert(err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
         }
     }
 

@@ -85,7 +85,13 @@
                     <a class="orders-quiet" href="profile.html">All orders</a>
                     <button type="button" class="orders-save" id="receiptPrint">Download / Print</button>
                 </div>
-                <p class="orders-state" id="receiptLoading">Loading your receipt…</p>
+                <div class="orders-state" id="receiptLoading" aria-busy="true">
+                    <p class="kt-sr">Loading your receipt…</p>
+                    <span class="kt-skel kt-skel-title" aria-hidden="true"></span>
+                    <span class="kt-skel kt-skel-line" aria-hidden="true"></span>
+                    <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                    <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                </div>
                 <div class="orders-state" id="receiptMissing" hidden>
                     <h2>We couldn't find that receipt.</h2>
                     <p>It may belong to another account, or the link may be out of date.</p>

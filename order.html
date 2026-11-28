@@ -82,7 +82,13 @@
         <section class="orders-section">
             <div class="orders-narrow">
                 <a class="order-back" href="profile.html">All orders</a>
-                <p class="orders-state" id="orderLoading">Loading this order…</p>
+                <div class="orders-state" id="orderLoading" aria-busy="true">
+                    <p class="kt-sr">Loading this order…</p>
+                    <span class="kt-skel kt-skel-title" aria-hidden="true"></span>
+                    <span class="kt-skel kt-skel-line" aria-hidden="true"></span>
+                    <span class="kt-skel kt-skel-line short" aria-hidden="true"></span>
+                    <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                </div>
                 <div class="orders-state" id="orderMissing" hidden>
                     <h2>We couldn't find that order.</h2>
                     <p>It may belong to another account, or the link may be out of date.</p>

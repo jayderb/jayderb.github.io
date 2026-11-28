@@ -89,6 +89,11 @@ const Cart = (() => {
 
         write(cart);
         renderCartBadge();
+        if (!(variants && variants.quiet) && typeof window !== "undefined" && window.KTUX && typeof getProductById === "function") {
+            const product = getProductById(id);
+            const name = product && product.name ? product.name : "Piece";
+            KTUX.toast("Added " + name + " to your bag.", { type: "success" });
+        }
         return true;
     }
 
@@ -165,15 +170,27 @@ const Cart = (() => {
        BADGE — the .cart-count element in the navbar bag icon
     -------------------------------------------------------- */
 
+    let paintedCount = null;
+
     function renderCartBadge() {
         if (typeof document === "undefined") return;
 
         const badges = document.querySelectorAll(".cart-count");
         const count = getCartCount();
+        const changed = paintedCount !== null && paintedCount !== count;
+        paintedCount = count;
+        const motion = typeof window !== "undefined"
+            && window.matchMedia
+            && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
         badges.forEach((badge) => {
             badge.textContent = count > 99 ? "99+" : String(count);
             badge.classList.toggle("has-items", count > 0);
+            if (changed && !motion) {
+                badge.classList.remove("kt-bump");
+                void badge.offsetWidth;
+                badge.classList.add("kt-bump");
+            }
         });
     }
 

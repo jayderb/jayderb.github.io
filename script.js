@@ -46,6 +46,7 @@ function navigateTo(url) {
         window.__ktTestNavigate(url);
         return;
     }
+    if (window.KTUX) KTUX.markNavigation();
     window.location.href = url;
 }
 
@@ -221,9 +222,16 @@ if (campaign) {
 function renderShopGrid() {
     const shopGrid = document.getElementById("shopGrid");
     if (!shopGrid) return;
+    shopGrid.removeAttribute("aria-busy");
+    const countEl = document.getElementById("productCount");
     if (!catalogue().length) {
         shopGrid.innerHTML = "";
+        if (countEl) countEl.textContent = "0 Pieces";
         return;
+    }
+    if (countEl) {
+        const total = catalogue().length;
+        countEl.textContent = total === 1 ? "1 Piece" : total + " Pieces";
     }
 
     shopGrid.innerHTML = catalogue()
@@ -319,6 +327,7 @@ function renderShopGrid() {
 function renderHomeFeatured() {
     const homeFeaturedGrid = document.getElementById("homeFeaturedGrid");
     if (!homeFeaturedGrid) return;
+    homeFeaturedGrid.removeAttribute("aria-busy");
     if (!catalogue().length) {
         homeFeaturedGrid.innerHTML = "";
         return;
@@ -384,6 +393,8 @@ function updateVariantHint() {
 }
 
 function renderProductDetail() {
+    const skeleton = document.getElementById("ktProductSkeleton");
+    if (skeleton) skeleton.remove();
     const productDetail = document.getElementById("productDetail");
     if (!productDetail || typeof getProductById !== "function") return;
 
@@ -566,6 +577,8 @@ function renderCartPage() {
                 <img
                     src="${assetUrl(productImageFor(product, color))}"
                     alt="${escapeHtml(product.name)}"
+                    loading="lazy"
+                    decoding="async"
                 >
             </a>
 
@@ -821,7 +834,9 @@ if (checkoutForm && typeof Cart !== "undefined") {
             payload.deliveryLng = pin.lng;
         }
 
-        checkoutBtn.disabled = true;
+        if (window.KTUX) KTUX.busy(checkoutBtn, true, "Placing order…");
+        else checkoutBtn.disabled = true;
+        let placed = false;
 
         try {
             const res = await KTAuth.authFetch(`${API_BASE}/orders`, {
@@ -842,18 +857,26 @@ if (checkoutForm && typeof Cart !== "undefined") {
                 const detail = data.details
                     ? Object.values(data.details)[0]
                     : data.error;
-                setCheckoutError(detail || "Could not place your order. Please try again.");
+                const message = detail || "Could not place your order. Please try again.";
+                setCheckoutError(message);
+                if (window.KTUX) KTUX.toast(message, { type: "error" });
                 return;
             }
 
             // Order placed — empty the bag and confirm
+            placed = true;
             Cart.clear();
+            if (window.KTUX) KTUX.toast("Order placed.", { type: "success", later: true });
             navigateTo(`order-confirmation.html?orderId=${data.orderId}`);
 
         } catch (err) {
             setCheckoutError("Network error. Is the backend running? Please try again.");
+            if (window.KTUX) KTUX.toast("The store didn't respond. Please try again.", { type: "error" });
         } finally {
-            checkoutBtn.disabled = false;
+            if (!placed) {
+                if (window.KTUX) KTUX.busy(checkoutBtn, false);
+                else checkoutBtn.disabled = false;
+            }
         }
     });
 }
@@ -1010,6 +1033,7 @@ if (orderContent && typeof KTAuth !== "undefined") {
 document.querySelectorAll('.add-to-cart').forEach(btn => {
     btn.addEventListener('click', async (e) => {
         e.preventDefault();
+        e.stopPropagation();
 
         const productId = btn.dataset.productId;
 
@@ -1017,7 +1041,7 @@ document.querySelectorAll('.add-to-cart').forEach(btn => {
         if (btn.classList.contains('added')) return;
 
         if (btn.id !== 'detailAddToCart') {
-            window.location.href = productPageHref(productId);
+            navigateTo(colourQuery(productPageHref(productId), btn.dataset.variantColor || ""));
             return;
         }
 
@@ -1128,6 +1152,7 @@ if (contactForm && statusDiv) {
 
     contactForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const sendBtn = contactForm.querySelector('button[type="submit"]');
 
         const payload = {
             name: contactForm.querySelector('[name="name"]').value.trim(),
@@ -1136,6 +1161,8 @@ if (contactForm && statusDiv) {
             message: contactForm.querySelector('[name="message"]').value.trim(),
             _honey: contactForm.querySelector('[name="_honey"]').value,
         };
+
+        if (window.KTUX) KTUX.busy(sendBtn, true, "Sending…");
 
         try {
             const res = await fetch(`${API_BASE}/contact`, {
@@ -1148,16 +1175,21 @@ if (contactForm && statusDiv) {
             if (!res.ok) {
                 statusDiv.textContent = data.error || 'Submission failed';
                 statusDiv.style.color = 'red';
+                if (window.KTUX) KTUX.toast(statusDiv.textContent, { type: "error" });
                 return;
             }
 
             statusDiv.textContent = "Thanks — we've received your message.";
             statusDiv.style.color = 'green';
             contactForm.reset();
+            if (window.KTUX) KTUX.toast("Thanks — we've received your message.", { type: "success" });
         } catch (err) {
             statusDiv.textContent = 'Network error. Please try again.';
             statusDiv.style.color = 'red';
+            if (window.KTUX) KTUX.toast("The store didn't respond. Please try again.", { type: "error" });
             console.error(err);
+        } finally {
+            if (window.KTUX) KTUX.busy(sendBtn, false);
         }
     });
 }
@@ -1337,9 +1369,14 @@ document.addEventListener('click', (e) => {
         if (!productId || typeof Cart === 'undefined') return;
         if (btn.classList.contains('added')) return;
 
+        if (btn.id !== 'detailAddToCart') {
+            navigateTo(colourQuery(productPageHref(productId), btn.dataset.variantColor || ""));
+            return;
+        }
+
         // Require an account before anything goes in the cart
         if (typeof KTAuth === 'undefined' || !KTAuth.isLoggedIn()) {
-            window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+            navigateTo(`/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
             return;
         }
 
@@ -1462,10 +1499,14 @@ function renderCollectionSlots() {
 }
 
 function ktRenderStorefront() {
-    renderShopGrid();
-    renderHomeFeatured();
+    const waiting = window.KTCatalog && window.KTCatalog.status === "loading";
+    if (!waiting) {
+        renderShopGrid();
+        renderHomeFeatured();
+    }
     bindProductDetail();
-    renderProductDetail();
+    const detail = document.getElementById("productDetail");
+    if (!waiting || (detail && !detail.hidden)) renderProductDetail();
     renderCollectionSlots();
     if (typeof renderCartPage === "function" && document.getElementById("cartItems")) {
         renderCartPage();

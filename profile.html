@@ -84,7 +84,12 @@
                 <aside class="orders-card">
                     <span class="orders-kicker">Your account</span>
                     <h1>Profile</h1>
-                    <p class="orders-state" id="profileLoading">Loading your details…</p>
+                    <div class="orders-state" id="profileLoading" aria-busy="true">
+                        <p class="kt-sr">Loading your details…</p>
+                        <span class="kt-skel kt-skel-line" aria-hidden="true"></span>
+                        <span class="kt-skel kt-skel-line" aria-hidden="true"></span>
+                        <span class="kt-skel kt-skel-line short" aria-hidden="true"></span>
+                    </div>
                     <form id="profileForm" class="profile-form" hidden novalidate>
                         <label>Name
                             <input type="text" name="name" autocomplete="name" required maxlength="80">
@@ -120,7 +125,12 @@
                             <option value="cancelled">Cancelled</option>
                         </select>
                     </div>
-                    <p class="orders-state" id="ordersLoading">Loading your orders…</p>
+                    <div class="orders-state" id="ordersLoading" aria-busy="true">
+                        <p class="kt-sr">Loading your orders…</p>
+                        <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                        <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                        <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                    </div>
                     <div class="orders-state" id="ordersEmpty" hidden>
                         <h2>No orders yet, start shopping</h2>
                         <a class="orders-save" href="shop.html">Shop the collection</a>
