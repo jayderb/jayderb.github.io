@@ -1,9 +1,10 @@
 /* ============================================================
-   KRINT TUFWALE: admin.js (seller orders page)
+   KRINT TUFWALE: admin.js
+   Seller desk shell, sign-in, and the orders table.
    ============================================================ */
 (() => {
-    const TOKEN_KEY = 'kt_admin_token';   // passphrase sessions
-    const ACCOUNT_KEY = 'kt_token';       // same key the shop uses
+    const TOKEN_KEY = 'kt_admin_token';
+    const ACCOUNT_KEY = 'kt_token';
 
     const $ = (id) => document.getElementById(id);
     const loginBox = $('adminLogin');
@@ -11,21 +12,30 @@
     const accountForm = $('adminAccountForm');
     const loginStatus = $('adminLoginStatus');
     const passwordInput = $('adminPassword');
-    const ordersBox = $('adminOrders');
-    const desk = $('adminDesk');
-    const actions = $('adminActions');
+    const app = $('deskApp');
     const filtersEl = $('adminFilters');
     const listEl = $('adminList');
     const statusEl = $('adminStatus');
     const updatedEl = $('adminUpdated');
+    const drawer = $('orderDrawer');
+    const drawerBody = $('drawerBody');
+
+    const TITLES = {
+        dashboard: ['Overview', 'Dashboard'],
+        orders: ['Fulfilment', 'Orders'],
+        products: ['Catalogue', 'Products'],
+        customers: ['Accounts', 'Customers'],
+        targets: ['Goals', 'Targets'],
+    };
 
     let orders = [];
     let statuses = [];
     let filter = 'all';
+    let query = '';
+    let active = 'dashboard';
+    let openId = null;
+    let ordersLoaded = false;
 
-    /* ---------- helpers ---------- */
-
-    // Escape anything a customer typed before it goes into innerHTML
     function esc(value) {
         return String(value ?? '')
             .replace(/&/g, '&amp;')
@@ -35,7 +45,7 @@
             .replace(/'/g, '&#039;');
     }
 
-    const formatZMW = (n) => `ZMW ${Number(n).toLocaleString('en-US')}`;
+    const formatZMW = (n) => `ZMW ${Number(n || 0).toLocaleString('en-US')}`;
     const ref = (id) => `KT-${String(id).padStart(4, '0')}`;
     const STATUS_LABELS = {
         all: 'All',
@@ -47,21 +57,21 @@
         cancelled: 'Cancelled',
     };
     const label = (s) => STATUS_LABELS[s] || (s.charAt(0).toUpperCase() + s.slice(1));
+    const label = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 
-    // Google Maps URLs need no API key
     function mapLinks(o) {
         if (o.delivery_lat == null || o.delivery_lng == null) return '';
         const point = `${Number(o.delivery_lat)},${Number(o.delivery_lng)}`;
         return `<p><a href="https://www.google.com/maps/search/?api=1&query=${point}" target="_blank" rel="noopener">Open map pin</a>`
             + ` · <a href="https://www.google.com/maps/dir/?api=1&destination=${point}" target="_blank" rel="noopener">Directions</a></p>`;
     }
+
     function waLink(phone) {
         let digits = String(phone || '').replace(/\D/g, '');
         if (digits.startsWith('0')) digits = '260' + digits.slice(1);
         return digits.length >= 11 ? `https://wa.me/${digits}` : null;
     }
 
-    // SQLite stores UTC without a marker; show it in the seller's local time
     function fmtDate(sqlDate) {
         const d = new Date(String(sqlDate).replace(' ', 'T') + 'Z');
         if (Number.isNaN(d.getTime())) return '';
@@ -71,11 +81,10 @@
     }
 
     function setText(el, message) {
+        if (!el) return;
         el.textContent = message;
         el.hidden = !message;
     }
-
-    /* ---------- api ---------- */
 
     function currentToken() {
         return sessionStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(ACCOUNT_KEY) || '';
@@ -107,46 +116,111 @@
         return data;
     }
 
-    /* ---------- views ---------- */
+    function closeMenu() {
+        $('deskSide').classList.remove('is-open');
+        $('deskScrim').hidden = true;
+    }
+
+    function showView(name) {
+        if (!TITLES[name]) return;
+        active = name;
+        Object.keys(TITLES).forEach((view) => {
+            const section = $('view' + view.charAt(0).toUpperCase() + view.slice(1));
+            if (section) section.hidden = view !== name;
+        });
+        document.querySelectorAll('.desk-nav [data-view]').forEach((button) => {
+            button.setAttribute('aria-current', button.dataset.view === name ? 'page' : 'false');
+        });
+        $('deskKicker').textContent = TITLES[name][0];
+        $('deskTitle').textContent = TITLES[name][1];
+        $('deskRange').hidden = name !== 'dashboard';
+        closeMenu();
+        if (name === 'orders') {
+            const pending = orders.filter((order) => order.status === 'pending').length;
+            document.title = pending ? `(${pending}) Orders | Krint Tufwale` : 'Orders | Krint Tufwale';
+        } else {
+            document.title = `${TITLES[name][1]} | Krint Tufwale`;
+        }
+        document.dispatchEvent(new CustomEvent('kt-admin-view', { detail: name }));
+    }
 
     function signOut(message = '') {
         sessionStorage.removeItem(TOKEN_KEY);
         sessionStorage.removeItem(ACCOUNT_KEY);
         orders = [];
-        if (desk) desk.hidden = true;
-        ordersBox.hidden = true;
-        actions.hidden = true;
+        ordersLoaded = false;
+        openId = null;
+        if (drawer) drawer.hidden = true;
+        if (app) app.hidden = true;
         loginBox.hidden = false;
         window.KTAdmin.ready = false;
         document.title = 'Seller | Krint Tufwale';
         setText(loginStatus, message);
     }
 
-    function renderFilters() {
-        const tabs = ['all', ...statuses];
-        filtersEl.innerHTML = tabs.map((s) => {
-            const count = s === 'all' ? orders.length : orders.filter((o) => o.status === s).length;
-            return `<button type="button" class="admin-filter${s === filter ? ' active' : ''}" data-filter="${s}">
-                        ${label(s)}<span>${count}</span>
-                    </button>`;
-        }).join('');
-
-        // A pinned tab then shows how many orders are waiting
-        const pending = orders.filter((o) => o.status === 'pending').length;
-        document.title = pending ? `(${pending}) Orders | Krint Tufwale` : 'Orders | Krint Tufwale';
+    function shownOrders() {
+        const q = query.trim().toLowerCase();
+        return orders.filter((order) => {
+            if (filter !== 'all' && order.status !== filter) return false;
+            if (!q) return true;
+            const hay = `${ref(order.id)} ${order.customer_name || ''} ${order.email || ''} ${order.phone || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
     }
 
-    function orderCard(o) {
-        const wa = waLink(o.phone);
-        const lines = o.items.map((i) => `
-            <li>
-                <span>${esc(i.name)} <em>× ${i.qty}</em><small class="admin-line-variants">${i.size ? `Size: ${esc(i.size)}` : ""}${i.size && i.color ? " · " : ""}${i.color ? `Colour: ${esc(i.color)}` : ""}</small></span>
-                <span>${formatZMW(i.lineTotalZmw)}</span>
-            </li>`).join('');
-        const options = statuses.map((s) =>
-            `<option value="${s}"${s === o.status ? ' selected' : ''}>${label(s)}</option>`
-        ).join('');
+    function renderFilters() {
+        const tabs = ['all', ...statuses];
+        filtersEl.innerHTML = tabs.map((status) => {
+            const count = status === 'all' ? orders.length : orders.filter((order) => order.status === status).length;
+            return `<button type="button" class="${status === filter ? 'active' : ''}" data-filter="${status}">${label(status)}<span>${count}</span></button>`;
+        }).join('');
+        if (active === 'orders') {
+            const pending = orders.filter((order) => order.status === 'pending').length;
+            document.title = pending ? `(${pending}) Orders | Krint Tufwale` : 'Orders | Krint Tufwale';
+        }
+    }
 
+    function orderRows(list) {
+        if (!list.length) {
+            const emptySearch = query || filter !== 'all';
+            return `<div class="desk-empty">
+                <p class="desk-kicker">Orders</p>
+                <h2>${emptySearch ? 'Nothing matches' : 'No orders yet'}</h2>
+                <p>${emptySearch
+                    ? 'Try another name, email or status.'
+                    : 'When a customer checks out, the order lands here with its address and pieces.'}</p>
+            </div>`;
+        }
+        const rows = list.map((order) => `
+            <tr>
+                <td class="desk-num"><strong>${ref(order.id)}</strong></td>
+                <td>
+                    <strong>${esc(order.customer_name)}</strong>
+                    <small class="desk-note">${esc(order.email || '')}</small>
+                </td>
+                <td>${esc(fmtDate(order.created_at))}</td>
+                <td><span class="desk-pill" data-status="${esc(order.status)}">${label(order.status)}</span></td>
+                <td class="desk-num">${formatZMW(order.total_zmw)}</td>
+                <td><button type="button" class="desk-row-btn" data-open="${order.id}">View</button></td>
+            </tr>`).join('');
+        return `<div class="desk-table-wrap"><table class="desk-table">
+            <thead><tr><th>Order</th><th>Customer</th><th>Placed</th><th>Status</th><th>Total</th><th></th></tr></thead>
+            <tbody>${rows}</tbody>
+        </table></div>`;
+    }
+
+    function drawerHtml(order) {
+        const wa = waLink(order.phone);
+        const lines = (order.items || []).map((item) => `
+            <li>
+                <span>${esc(item.name)} <em>× ${esc(item.qty)}</em>
+                    <small>${item.size ? `Size: ${esc(item.size)}` : ''}${item.size && item.color ? ' · ' : ''}${item.color ? `Colour: ${esc(item.color)}` : ''}</small>
+                </span>
+                <span class="desk-num">${formatZMW(item.lineTotalZmw)}</span>
+            </li>`).join('');
+        const options = statuses.map((status) =>
+            `<option value="${status}"${status === order.status ? ' selected' : ''}>${label(status)}</option>`
+        ).join('');
         return `
         <article class="admin-order" data-id="${o.id}" data-status="${esc(o.status)}">
             <div class="admin-order-head">
@@ -172,27 +246,54 @@
                 <strong>${formatZMW(o.total_zmw)}</strong>
             </div>
         </article>`;
+            <p class="desk-kicker">${esc(fmtDate(order.created_at))}</p>
+            <h2 id="drawerTitle">${ref(order.id)}</h2>
+            <p><span class="desk-pill" data-status="${esc(order.status)}">${label(order.status)}</span></p>
+            <label class="desk-field">Status
+                <select data-action="status" data-id="${order.id}" aria-label="Order status">${options}</select>
+            </label>
+            <p><strong>${esc(order.customer_name)}</strong><br>
+                <a href="mailto:${esc(order.email)}">${esc(order.email)}</a><br>
+                ${esc(order.phone || '—')}${wa ? ` · <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+            </p>
+            <p>${esc(order.delivery_address || 'No address on file')}</p>
+            ${mapLinks(order)}
+            <ul class="desk-order-lines">${lines}</ul>
+            <p><span class="desk-note">Total</span><br><strong class="desk-num">${formatZMW(order.total_zmw)}</strong></p>`;
     }
 
     function renderList() {
         listEl.removeAttribute('aria-busy');
-        const shown = filter === 'all' ? orders : orders.filter((o) => o.status === filter);
-        listEl.innerHTML = shown.length
-            ? shown.map(orderCard).join('')
-            : '<p class="admin-empty">No orders here yet.</p>';
+        listEl.innerHTML = orderRows(shownOrders());
+        if (openId != null) {
+            const order = orders.find((item) => String(item.id) === String(openId));
+            if (order) drawerBody.innerHTML = drawerHtml(order);
+        }
     }
 
-    async function load({ quiet = false } = {}) {
-        if (!quiet && listEl && !listEl.querySelector('.admin-order') && window.KTUX) {
+    function openDrawer(id) {
+        const order = orders.find((item) => String(item.id) === String(id));
+        if (!order) return;
+        openId = order.id;
+        drawerBody.innerHTML = drawerHtml(order);
+        drawer.hidden = false;
+        $('drawerClose').focus();
+    }
+
+    function closeDrawer() {
+        openId = null;
+        drawer.hidden = true;
+    }
+
+    async function loadOrders({ quiet = false } = {}) {
+        if (!quiet && listEl && !listEl.querySelector('table') && window.KTUX) {
             KTUX.fillSkeleton(listEl, 3, 'orders', 'Loading orders…');
         }
         const data = await api('/admin/orders');
-        orders = data.orders;
-        statuses = data.statuses;
-
-        // Don't rebuild the list under the seller's cursor while a dropdown is open
-        if (quiet && listEl.contains(document.activeElement)) return;
-
+        orders = data.orders || [];
+        statuses = data.statuses || [];
+        ordersLoaded = true;
+        if (quiet && (listEl.contains(document.activeElement) || drawer.contains(document.activeElement))) return;
         renderFilters();
         renderList();
         if (window.KTAdminPayments) {
@@ -203,37 +304,36 @@
         setText(statusEl, '');
     }
 
-    function showDesk(which) {
-        const products = which !== 'orders';
-        $('adminProducts').hidden = !products;
-        ordersBox.hidden = products;
-        $('deskProducts').setAttribute('aria-selected', String(products));
-        $('deskOrders').setAttribute('aria-selected', String(!products));
-    }
-
-    async function start() {
-        loginBox.hidden = true;
-        if (desk) desk.hidden = false;
-        ordersBox.hidden = true;
-        actions.hidden = false;
-        showDesk('products');
-        window.KTAdmin.ready = true;
-        if (window.KTAdminPayments) KTAdminPayments.mountSettings(api);
-        document.dispatchEvent(new Event('kt-admin-ready'));
+    async function ensureOrders() {
+        if (ordersLoaded) return;
         try {
-            await load();
+            await loadOrders();
         } catch (err) {
-            if (!loginBox.hidden) return;   // signOut() already took over
+            if (!loginBox.hidden) return;
             if (window.KTUX) KTUX.clearSkeleton(listEl);
             setText(statusEl, err.message);
             if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
         }
     }
 
-    /* ---------- events ---------- */
+    async function start() {
+        loginBox.hidden = true;
+        app.hidden = false;
+        window.KTAdmin.ready = true;
+        if (window.KTAdminPayments) KTAdminPayments.mountSettings(api);
+        document.dispatchEvent(new Event('kt-admin-ready'));
+        try {
+            const session = await api('/admin/session');
+            $('deskWho').textContent = session.email || 'Seller';
+        } catch (err) {
+            if (!loginBox.hidden) return;
+        }
+        showView('dashboard');
+        document.dispatchEvent(new Event('kt-admin-ready'));
+    }
 
-    accountForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
+    accountForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
         setText(loginStatus, '');
         const email = $('adminEmail').value.trim();
         const password = $('adminAccountPassword').value;
@@ -280,18 +380,13 @@
         }
     });
 
-    $('deskProducts').addEventListener('click', () => showDesk('products'));
-    $('deskOrders').addEventListener('click', () => showDesk('orders'));
-
-    loginForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
+    loginForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
         setText(loginStatus, '');
-
         if (!passwordInput.value) {
             setText(loginStatus, 'Enter the password.');
             return;
         }
-
         const button = loginForm.querySelector('button[type="submit"]');
         if (window.KTUX) KTUX.busy(button, true, 'Signing in…');
         try {
@@ -310,34 +405,50 @@
         }
     });
 
-    filtersEl.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-filter]');
-        if (!btn) return;
-        filter = btn.dataset.filter;
+    document.querySelectorAll('.desk-nav [data-view]').forEach((button) => {
+        button.addEventListener('click', () => showView(button.dataset.view));
+    });
+
+    $('deskMenu').addEventListener('click', () => {
+        $('deskSide').classList.add('is-open');
+        $('deskScrim').hidden = false;
+    });
+    $('deskScrim').addEventListener('click', closeMenu);
+
+    filtersEl.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-filter]');
+        if (!button) return;
+        filter = button.dataset.filter;
         renderFilters();
         renderList();
     });
 
-    listEl.addEventListener('change', async (e) => {
-        const select = e.target.closest('select[data-action="status"]');
+    $('orderSearch').addEventListener('input', () => {
+        query = $('orderSearch').value;
+        renderList();
+    });
+
+    listEl.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-open]');
+        if (!button) return;
+        openDrawer(button.dataset.open);
+    });
+
+    drawerBody.addEventListener('change', async (event) => {
+        const select = event.target.closest('select[data-action="status"]');
         if (!select) return;
-
-        const card = select.closest('.admin-order');
-        const id = card.dataset.id;
-        const previous = card.dataset.status;
-        const next = select.value;
-
+        const id = select.dataset.id;
+        const order = orders.find((item) => String(item.id) === String(id));
+        const previous = order ? order.status : select.value;
         select.disabled = true;
         try {
             await api(`/admin/orders/${id}`, {
                 method: 'PATCH',
-                body: JSON.stringify({ status: next }),
+                body: JSON.stringify({ status: select.value }),
             });
-            card.dataset.status = next;
-            const order = orders.find((o) => String(o.id) === id);
-            if (order) order.status = next;
+            if (order) order.status = select.value;
             renderFilters();
-            if (filter !== 'all' && filter !== next) renderList();   // it no longer belongs in this tab
+            renderList();
             if (window.KTUX) KTUX.toast('Order updated.', { type: 'success' });
         } catch (err) {
             select.value = previous;
@@ -348,12 +459,22 @@
         }
     });
 
+    $('drawerClose').addEventListener('click', closeDrawer);
+    $('drawerScrim').addEventListener('click', closeDrawer);
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && drawer && !drawer.hidden) closeDrawer();
+    });
+
     $('adminRefresh').addEventListener('click', () => {
-        load().catch((err) => {
-            if (window.KTUX) KTUX.clearSkeleton(listEl);
-            setText(statusEl, err.message);
-            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
-        });
+        if (active === 'orders') {
+            loadOrders().catch((err) => {
+                if (window.KTUX) KTUX.clearSkeleton(listEl);
+                setText(statusEl, err.message);
+                if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
+            });
+            return;
+        }
+        document.dispatchEvent(new CustomEvent('kt-admin-refresh', { detail: active }));
     });
 
     $('adminSignOut').addEventListener('click', () => signOut());
@@ -366,13 +487,17 @@
     });
 
     // Pick up new orders without a manual refresh
+    document.addEventListener('kt-admin-view', (event) => {
+        if (event.detail === 'orders') ensureOrders();
+    });
+
     setInterval(() => {
-        if (!document.hidden && currentToken()) {
-            load({ quiet: true }).catch(() => {});
-        }
+        if (document.hidden || !currentToken() || !window.KTAdmin.ready) return;
+        if (active === 'orders') loadOrders({ quiet: true }).catch(() => {});
+        else document.dispatchEvent(new CustomEvent('kt-admin-refresh', { detail: active }));
     }, 60 * 1000);
 
-    window.KTAdmin = { api, esc, formatZMW, ready: false };
+    window.KTAdmin = { api, esc, formatZMW, ready: false, showView };
 
     if (currentToken()) {
         fetch(`${API_BASE}/admin/session`, { headers: { Authorization: `Bearer ${currentToken()}` } })

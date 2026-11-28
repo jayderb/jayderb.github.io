@@ -170,6 +170,7 @@ async function wipe() {
     }
     await firestore.collection('meta').doc('counters').delete().catch(() => {});
     await firestore.collection('meta').doc('backfill').delete().catch(() => {});
+    await firestore.collection('meta').doc('desk').delete().catch(() => {});
     require('../src/db/firestore-store').invalidateProducts();
 }
 
@@ -383,6 +384,30 @@ async function main() {
     const order = receipt.json.order || {};
     check('the receipt has the total, lines and number', order.total_zmw === 650 && order.items && order.items.length === 1 && /^KT-\d+$/.test(order.number || ''));
     check('history records placed and confirmed', (order.history || []).some((entry) => entry.status === 'placed') && (order.history || []).some((entry) => entry.status === 'confirmed'));
+
+    const analyticsOpen = await request('GET', '/api/admin/analytics');
+    check('analytics without a token is 401', analyticsOpen.status === 401 && /no-store/.test(analyticsOpen.headers['cache-control'] || ''));
+    const customersBlocked = await request('GET', '/api/admin/customers', { token: buyer.json.token });
+    check('a shopper cannot read the customer list', customersBlocked.status === 403);
+
+    const analytics = await request('GET', '/api/admin/analytics?range=month', { token: adminToken });
+    check('the confirmed order counts as revenue', analytics.status === 200 && analytics.json.kpis.revenueMonth.current === 650);
+    check('analytics is not stored by the browser', /no-store/.test(analytics.headers['cache-control'] || ''));
+    check('analytics does not include a password hash', !analytics.text.includes('password_hash'));
+
+    const customers = await request('GET', '/api/admin/customers', { token: adminToken });
+    const chipo = (customers.json.customers || []).find((row) => row.email === 'chipo.buyer@example.com');
+    check('the buyer is listed with 650 spent', customers.status === 200 && chipo && chipo.totalSpentZmw === 650 && chipo.orderCount === 1);
+    check('customers omit password hashes', !customers.text.includes('password_hash') && !customers.text.includes('passwordHash'));
+    check('customers are not stored by the browser', /no-store/.test(customers.headers['cache-control'] || ''));
+
+    const target = await request('PUT', '/api/admin/settings', {
+        token: adminToken,
+        body: { monthlyTargetZmw: 10000, yearlyTargetZmw: 50000 },
+    });
+    check('a revenue target can be saved', target.status === 200 && target.json.monthlyTargetZmw === 10000 && /no-store/.test(target.headers['cache-control'] || ''));
+    const targeted = await request('GET', '/api/admin/analytics?range=month', { token: adminToken });
+    check('the target leaves 9350 to go', targeted.json.targets.monthly.target === 10000 && targeted.json.targets.monthly.remaining === 9350);
 
     const buyerToken = buyer.json.token;
     await stopApi(server);

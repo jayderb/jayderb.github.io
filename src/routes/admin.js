@@ -13,11 +13,17 @@ const {
     paymentSettingsError,
     paymentPayload,
 } = require('../order-flow');
+const { listOrders, updateOrderStatus, getDeskSettings, saveDeskSettings } = require('../db/database');
 const { route } = require('../http');
+const { loadDeskSnapshot, invalidateDeskCache } = require('../desk-snapshot');
+const { computeAnalytics, summarizeCustomers, REVENUE_RULE } = require('../analytics');
 
 const router = express.Router();
 
 const STATUSES = ORDER_STATUSES;
+const STATUSES = ['pending', 'confirmed', 'paid', 'delivered', 'cancelled'];
+const RANGES = ['month', 'year', '30d', 'custom'];
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 // Only failed attempts count, so signing in normally never burns your allowance
 const adminLoginLimiter = rateLimit({
@@ -36,6 +42,21 @@ function passwordMatches(candidate) {
     const a = crypto.createHash('sha256').update(String(candidate || '')).digest();
     const b = crypto.createHash('sha256').update(expected).digest();
     return crypto.timingSafeEqual(a, b);
+}
+
+function readTarget(value) {
+    if (value == null || value === '') return { ok: true, value: null };
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0 || n > 1000000000) return { ok: false };
+    return { ok: true, value: n };
+}
+
+function settingsPayload(row) {
+    return {
+        monthlyTargetZmw: row.monthly_target_zmw == null ? null : Number(row.monthly_target_zmw),
+        yearlyTargetZmw: row.yearly_target_zmw == null ? null : Number(row.yearly_target_zmw),
+        updatedAt: row.updated_at || null,
+    };
 }
 
 // This data is personal information: never let a browser or proxy cache it
@@ -139,6 +160,67 @@ router.put('/admin/settings/payment', requireAdmin, route(async (req, res) => {
     if (error) return res.status(400).json({ error });
     await setAppSetting('payment', settings);
     res.json({ settings, public: paymentPayload(settings) });
+    invalidateDeskCache();
+    return res.json({ success: true, id, status });
+}));
+
+router.get('/admin/analytics', requireAdmin, route(async (req, res) => {
+    const range = String(req.query.range || 'month');
+    if (!RANGES.includes(range)) {
+        return res.status(400).json({ error: 'Unknown range. Use month, year, 30d or custom.' });
+    }
+    const from = String(req.query.from || '');
+    const to = String(req.query.to || '');
+    if (range === 'custom' && (!DAY.test(from) || !DAY.test(to))) {
+        return res.status(400).json({ error: 'Custom range needs from and to as YYYY-MM-DD.' });
+    }
+    const snap = await loadDeskSnapshot();
+    const settings = settingsPayload(await getDeskSettings());
+    res.json(computeAnalytics({
+        orders: snap.orders,
+        users: snap.users,
+        products: snap.products,
+        settings,
+        range,
+        from,
+        to,
+        now: new Date(),
+    }));
+}));
+
+router.get('/admin/customers', requireAdmin, route(async (req, res) => {
+    const snap = await loadDeskSnapshot();
+    const q = String(req.query.q || '').trim().toLowerCase().slice(0, 80);
+    let customers = summarizeCustomers(snap.users, snap.orders);
+    if (q) {
+        customers = customers.filter((customer) =>
+            customer.name.toLowerCase().includes(q) || customer.email.toLowerCase().includes(q));
+    }
+    res.json({ customers, revenueRule: REVENUE_RULE });
+}));
+
+router.get('/admin/settings', requireAdmin, route(async (req, res) => {
+    res.json(settingsPayload(await getDeskSettings()));
+}));
+
+router.put('/admin/settings', requireAdmin, route(async (req, res) => {
+    const body = req.body || {};
+    const current = await getDeskSettings();
+    const monthly = Object.prototype.hasOwnProperty.call(body, 'monthlyTargetZmw')
+        ? readTarget(body.monthlyTargetZmw)
+        : { ok: true, value: current.monthly_target_zmw };
+    const yearly = Object.prototype.hasOwnProperty.call(body, 'yearlyTargetZmw')
+        ? readTarget(body.yearlyTargetZmw)
+        : { ok: true, value: current.yearly_target_zmw };
+    if (!monthly.ok || !yearly.ok) {
+        return res.status(400).json({ error: 'A target is a whole number of kwacha, or empty to clear it.' });
+    }
+    const saved = await saveDeskSettings({
+        monthlyTargetZmw: monthly.value,
+        yearlyTargetZmw: yearly.value,
+    });
+    invalidateDeskCache();
+    return res.json(settingsPayload(saved));
 }));
 
 module.exports = router;

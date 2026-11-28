@@ -138,6 +138,15 @@ db.exec(`
 `);
 
 db.exec(`
+    CREATE TABLE IF NOT EXISTS desk_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        monthly_target_zmw INTEGER,
+        yearly_target_zmw INTEGER,
+        updated_at TEXT
+    )
+`);
+
+db.exec(`
     CREATE TABLE IF NOT EXISTS contact_messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
@@ -428,6 +437,51 @@ function listOrders() {
     return rows.map(unpackOrder);
 }
 
+/* The orders desk shows the latest 200. Analytics reads the whole
+   table in one query and totals it in memory. */
+function listAllOrders() {
+    const rows = db.prepare(`SELECT * FROM orders ORDER BY id ASC`).all();
+    return rows.map(unpackOrder);
+}
+
+function listUsersPublic() {
+    return db.prepare(`
+        SELECT id, name, email, phone, created_at, is_admin
+        FROM users
+        ORDER BY id ASC
+    `).all();
+}
+
+function getDeskSettings() {
+    const row = db.prepare(`
+        SELECT monthly_target_zmw, yearly_target_zmw, updated_at
+        FROM desk_settings WHERE id = 1
+    `).get();
+    if (!row) return { monthly_target_zmw: null, yearly_target_zmw: null, updated_at: null };
+    return {
+        monthly_target_zmw: row.monthly_target_zmw == null ? null : Number(row.monthly_target_zmw),
+        yearly_target_zmw: row.yearly_target_zmw == null ? null : Number(row.yearly_target_zmw),
+        updated_at: row.updated_at || null,
+    };
+}
+
+function saveDeskSettings({ monthlyTargetZmw, yearlyTargetZmw }) {
+    const existing = db.prepare(`SELECT id FROM desk_settings WHERE id = 1`).get();
+    if (existing) {
+        db.prepare(`
+            UPDATE desk_settings
+            SET monthly_target_zmw = ?, yearly_target_zmw = ?, updated_at = datetime('now')
+            WHERE id = 1
+        `).run(monthlyTargetZmw, yearlyTargetZmw);
+    } else {
+        db.prepare(`
+            INSERT INTO desk_settings (id, monthly_target_zmw, yearly_target_zmw, updated_at)
+            VALUES (1, ?, ?, datetime('now'))
+        `).run(monthlyTargetZmw, yearlyTargetZmw);
+    }
+    return getDeskSettings();
+}
+
 function updateOrderStatus(id, status) {
     return inTransaction(() => {
         const row = db.prepare(`SELECT id, status FROM orders WHERE id = ?`).get(id);
@@ -656,6 +710,10 @@ module.exports = {
     markOrderNotified,
     getUnnotifiedOrderIds,
     listOrders,
+    listAllOrders,
+    listUsersPublic,
+    getDeskSettings,
+    saveDeskSettings,
     listOrdersForUser,
     countOrdersForUser,
     getOrderHistoryMap,

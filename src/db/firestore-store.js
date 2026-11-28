@@ -408,6 +408,66 @@ async function listOrders() {
     return snap.docs.map((doc) => unpackOrder(doc.data()));
 }
 
+/* One paged read of the orders collection, not a document get per
+   order. The desk holds the result in memory for a short while so
+   a refresh does not spend the free-tier read again. */
+async function listAllOrders() {
+    const out = [];
+    let last = null;
+    for (;;) {
+        let query = db().collection('orders').orderBy('id').limit(300);
+        if (last) query = query.startAfter(last);
+        const page = await query.get();
+        if (page.empty) break;
+        page.docs.forEach((doc) => out.push(unpackOrder(doc.data())));
+        last = page.docs[page.docs.length - 1];
+        if (page.size < 300) break;
+    }
+    return out;
+}
+
+async function listUsersPublic() {
+    const snap = await db().collection('users')
+        .select('id', 'name', 'email', 'phone', 'created_at', 'is_admin')
+        .get();
+    return snap.docs.map((doc) => {
+        const row = doc.data() || {};
+        return {
+            id: row.id,
+            name: row.name || '',
+            email: row.email || '',
+            phone: row.phone == null ? null : row.phone,
+            created_at: row.created_at || null,
+            is_admin: row.is_admin ? 1 : 0,
+        };
+    });
+}
+
+function emptySettings() {
+    return { monthly_target_zmw: null, yearly_target_zmw: null, updated_at: null };
+}
+
+async function getDeskSettings() {
+    const snap = await db().collection('meta').doc('desk').get();
+    if (!snap.exists) return emptySettings();
+    const data = snap.data() || {};
+    return {
+        monthly_target_zmw: data.monthly_target_zmw == null ? null : Number(data.monthly_target_zmw),
+        yearly_target_zmw: data.yearly_target_zmw == null ? null : Number(data.yearly_target_zmw),
+        updated_at: data.updated_at || null,
+    };
+}
+
+async function saveDeskSettings({ monthlyTargetZmw, yearlyTargetZmw }) {
+    const next = {
+        monthly_target_zmw: monthlyTargetZmw == null ? null : Number(monthlyTargetZmw),
+        yearly_target_zmw: yearlyTargetZmw == null ? null : Number(yearlyTargetZmw),
+        updated_at: sqlNow(),
+    };
+    await db().collection('meta').doc('desk').set(next, { merge: true });
+    return next;
+}
+
 async function updateOrderStatus(id, status) {
     const n = Number(id);
     return db().runTransaction(async (tx) => {
@@ -846,6 +906,10 @@ module.exports = {
     markOrderNotified,
     getUnnotifiedOrderIds,
     listOrders,
+    listAllOrders,
+    listUsersPublic,
+    getDeskSettings,
+    saveDeskSettings,
     listOrdersForUser,
     countOrdersForUser,
     getOrderHistoryMap,
