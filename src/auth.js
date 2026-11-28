@@ -16,13 +16,17 @@ const jwt = require('jsonwebtoken');
 
 const TOKEN_TTL = '7d';
 
-// In production JWT_SECRET MUST come from the environment.
-// Locally, fall back to a per-process random secret so nothing
-// predictable ever signs tokens.
+// Production must use a stable secret from the deployment environment.
+// A random development secret is safe for local work, but it changes on
+// every restart and would invalidate all outstanding tokens.
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET must be set in production');
+}
+
 const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 
 if (!process.env.JWT_SECRET) {
-    console.warn('JWT_SECRET not set — using a random dev secret (tokens reset on restart).');
+    console.warn('JWT_SECRET not set — using a temporary development secret (tokens reset on restart).');
 }
 
 /* Sign a token for a user row. The payload carries only what the
