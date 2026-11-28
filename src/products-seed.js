@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { countProducts, getProductRow, writeProduct } = require('./db/products');
+const { countProducts, getProductRow, writeProduct, updateProductImage } = require('./db/products');
 
 function loadStaticProducts() {
     const file = path.join(__dirname, '..', 'products.js');
@@ -72,4 +72,22 @@ function seedIfEmpty() {
     return seedMissing();
 }
 
-module.exports = { seedMissing, seedIfEmpty, loadStaticProducts };
+/* The group photograph was the first thumbnail. Point any row that
+   still uses that file at the single-piece image in products.js.
+   A main image chosen in the desk is left alone. */
+function retargetGroupThumbnails() {
+    const products = loadStaticProducts();
+    let updated = 0;
+    for (const product of products) {
+        const row = getProductRow(product.id);
+        if (!row || !product.image) continue;
+        const current = String(row.image || '').replace(/^\.\//, '').replace(/^\//, '');
+        const next = String(product.image).replace(/^\.\//, '').replace(/^\//, '');
+        if (!current.endsWith('/hero.webp') || current === next) continue;
+        updateProductImage(product.id, next);
+        updated += 1;
+    }
+    return updated;
+}
+
+module.exports = { seedMissing, seedIfEmpty, loadStaticProducts, retargetGroupThumbnails };

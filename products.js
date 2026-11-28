@@ -139,7 +139,9 @@ const KT_PRODUCTS = [
         collection: "",
         price: 200,
         pricePrefix: "K",
-        image: "images/products/cropped-jacket/hero.webp",
+        // hero.webp is the five-jacket group shot. Cards and the page
+        // thumbnail use one jacket. Onyx is the default colour.
+        image: "images/products/cropped-jacket/onyx.webp",
         fit: "Cropped",
         badge: "Promotion",
         availability: "unknown",

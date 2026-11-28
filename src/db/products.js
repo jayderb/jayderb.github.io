@@ -143,6 +143,13 @@ function writeProduct(data, previousId) {
     return getProductRow(data.id);
 }
 
+function updateProductImage(id, image) {
+    const result = db.prepare(`
+        UPDATE products SET image = ?, updated_at = datetime('now') WHERE id = ?
+    `).run(image, id);
+    return result.changes > 0;
+}
+
 function archiveProduct(id) {
     const result = db.prepare(`
         UPDATE products
@@ -164,6 +171,7 @@ module.exports = {
     countProducts,
     getOrderProduct,
     writeProduct,
+    updateProductImage,
     archiveProduct,
     deleteProduct,
 };
