@@ -46,6 +46,7 @@ function serveStatic(req, res) {
     let urlPath = decodeURIComponent(req.url.split('?')[0]);
 
     if (urlPath === '/') urlPath = '/index.html';
+    if (urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html';
 
     // Never serve dotfiles, the database folder, backend code or dependencies,
     // even locally. Normalise first so tricks like /a/../.env can't slip past.
@@ -65,6 +66,13 @@ function serveStatic(req, res) {
 
     fs.stat(filePath, (err, stat) => {
         if (err || !stat.isFile()) {
+            // A piece added in the seller desk has no static file yet.
+            // The product page reads the id from the /pieces/<slug>.html URL.
+            if (/^\/pieces\/[a-z0-9-]+\.html$/i.test(normalized)) {
+                const fallback = path.join(ROOT, 'product.html');
+                res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+                return fs.createReadStream(fallback).pipe(res);
+            }
             res.writeHead(404, { 'Content-Type': 'text/plain' });
             return res.end('Not found');
         }

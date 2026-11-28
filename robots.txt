@@ -5,6 +5,7 @@
 User-agent: *
 Allow: /
 Disallow: /admin.html
+Disallow: /admin
 Disallow: /cart.html
 Disallow: /login.html
 Disallow: /signup.html
@@ -16,6 +17,7 @@ Disallow: /product.html
 User-agent: GPTBot
 Allow: /
 Disallow: /admin.html
+Disallow: /admin
 Disallow: /cart.html
 Disallow: /login.html
 Disallow: /signup.html
@@ -27,6 +29,7 @@ Disallow: /product.html
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /admin.html
+Disallow: /admin
 Disallow: /cart.html
 Disallow: /login.html
 Disallow: /signup.html
@@ -38,6 +41,7 @@ Disallow: /product.html
 User-agent: PerplexityBot
 Allow: /
 Disallow: /admin.html
+Disallow: /admin
 Disallow: /cart.html
 Disallow: /login.html
 Disallow: /signup.html
@@ -49,6 +53,7 @@ Disallow: /product.html
 User-agent: ClaudeBot
 Allow: /
 Disallow: /admin.html
+Disallow: /admin
 Disallow: /cart.html
 Disallow: /login.html
 Disallow: /signup.html
@@ -60,6 +65,7 @@ Disallow: /product.html
 User-agent: Google-Extended
 Allow: /
 Disallow: /admin.html
+Disallow: /admin
 Disallow: /cart.html
 Disallow: /login.html
 Disallow: /signup.html

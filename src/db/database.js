@@ -141,6 +141,31 @@ function getAllMessages() {
 }
 
 db.exec(`
+    CREATE TABLE IF NOT EXISTS products (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        price_zmw INTEGER NOT NULL,
+        compare_at_zmw INTEGER,
+        price_prefix TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL,
+        collection TEXT NOT NULL DEFAULT '',
+        fit TEXT NOT NULL DEFAULT '',
+        badge TEXT,
+        image TEXT NOT NULL DEFAULT '',
+        colors_json TEXT NOT NULL,
+        sizes_json TEXT NOT NULL,
+        stock INTEGER,
+        availability TEXT NOT NULL DEFAULT 'unknown',
+        featured INTEGER NOT NULL DEFAULT 0,
+        published INTEGER NOT NULL DEFAULT 0,
+        archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+`);
+
+db.exec(`
     CREATE TABLE IF NOT EXISTS password_resets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL,
@@ -167,10 +192,21 @@ function getUserByEmail(email) {
     return db.prepare(`SELECT * FROM users WHERE email = ?`).get(email);
 }
 
+try {
+    db.exec(`ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0`);
+} catch (err) {
+    // Column already exists
+}
+
 function getUserById(id) {
     return db
-        .prepare(`SELECT id, name, email, phone, created_at FROM users WHERE id = ?`)
+        .prepare(`SELECT id, name, email, phone, created_at, is_admin FROM users WHERE id = ?`)
         .get(id);
+}
+
+function setUserAdmin(id, isAdmin) {
+    const result = db.prepare(`UPDATE users SET is_admin = ? WHERE id = ?`).run(isAdmin ? 1 : 0, id);
+    return result.changes > 0;
 }
 
 /* ------------------------------------------------------------
@@ -264,6 +300,7 @@ module.exports = {
     createUser,
     getUserByEmail,
     getUserById,
+    setUserAdmin,
     createOrder,
     getOrder,
     markOrderNotified,

@@ -122,7 +122,7 @@
       "id": "collections-mismatch",
       "title": "Names on the collections page",
       "public": false,
-      "detail": "collections.html names Tailored Trouser, Heavyweight Tee (shown as ZMW 420), Classic Polo, and Leather Loafers in the featured look. Those names are not in products.js, so they are not product pages."
+      "detail": "collections.html still shows Heavyweight Tee (ZMW 420) and Classic Polo as placeholders. Those names are not in the catalogue. Tailored Trouser and Leather Loafers were replaced by The Cropped Jacket."
     },
     {
       "id": "motto",

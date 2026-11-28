@@ -1,0 +1,36 @@
+rules_version = '2';
+
+// Prototype Storage rules. Not deployed from this repo.
+// Product images are public only when the matching Firestore product
+// document is published and not archived. Writes require an admin
+// (custom claim admin: true, or an admins/{uid} document).
+// The seller desk in this repo uploads through the API instead,
+// because Firebase Storage is not enabled yet.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function publishedProduct(productId) {
+      return firestore.exists(/databases/(default)/documents/products/$(productId))
+        && firestore.get(/databases/(default)/documents/products/$(productId)).data.published == true
+        && firestore.get(/databases/(default)/documents/products/$(productId)).data.archived == false;
+    }
+
+    function isImageUpload() {
+      return request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    match /product-images/{productId}/{fileName} {
+      allow read: if isAdmin() || publishedProduct(productId);
+      allow write: if isAdmin() && isImageUpload();
+    }
+  }
+}

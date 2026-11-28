@@ -237,9 +237,15 @@ const KTAuth = (() => {
             });
         }
 
+        const safe = (value) => String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
         panel.innerHTML = `
-            <p class="account-panel-name">${firstName(user.name)}</p>
-            <p class="account-panel-email">${user.email || ''}</p>
+            <p class="account-panel-name">${safe(firstName(user.name))}</p>
+            <p class="account-panel-email">${safe(user.email || '')}</p>
+            ${user.isAdmin ? '<a class="account-panel-admin" href="/admin">Admin</a>' : ''}
             <button type="button" class="account-panel-signout" data-account-action="logout">
                 Sign Out
             </button>

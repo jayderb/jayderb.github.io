@@ -78,10 +78,21 @@ function validateSignup(body) {
 
         const passwordError = checkPasswordRules(password, { name, email });
     if (passwordError) errors.password = passwordError;
+
+    return { errors, data: { name, email, phone, password } };
+}
+
+function adminEmails() {
+    return (process.env.ADMIN_EMAILS || '')
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean);
 }
 
 function publicUser(row) {
-    return { id: row.id, name: row.name, email: row.email, phone: row.phone || '' };
+    const email = row.email || '';
+    const isAdmin = Boolean(row.is_admin) || adminEmails().includes(email.toLowerCase());
+    return { id: row.id, name: row.name, email, phone: row.phone || '', isAdmin };
 }
 
 router.post('/auth/signup', signupLimiter, async (req, res) => {

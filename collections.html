@@ -340,7 +340,7 @@
 
             <li>Straight Leg Trouser</li>
 
-            <li>Leather Loafers</li>
+            <li>The Cropped Jacket</li>
 
         </ul>
 
@@ -376,11 +376,13 @@
 
     </div>
 
-    <!-- TODO: Tailored Trouser, Heavyweight Tee (ZMW 420) and Classic Polo are not in products.js, so they are not separate product pages. -->
+    <!-- TODO: Heavyweight Tee (ZMW 420) and Classic Polo are still placeholders. They are not in the catalogue, so those two cards stay. -->
     <div class="product-grid collection-product-grid">
 
-        <article class="product-card collection-product-card">
-            <div class="collection-product-image product-image1" role="img" aria-label="Cotton Overshirt"></div>
+        <article class="product-card collection-product-card" data-collection-product="cotton-overshirt">
+            <a class="collection-media-link" href="pieces/cotton-overshirt.html">
+                <div class="collection-product-image product-image1" role="img" aria-label="Cotton Overshirt"></div>
+            </a>
             <div class="product-info collection-product-info">
                 <h3>Cotton Overshirt</h3>
                 <p>ZMW 1,250</p>
@@ -390,14 +392,18 @@
             </div>
         </article>
 
-        <article class="product-card collection-product-card">
-            <div class="collection-product-image product-image2" role="img" aria-label="Tailored Trouser"></div>
+        <article class="product-card collection-product-card" data-collection-product="cropped-jacket">
+            <a class="collection-media-link" href="pieces/cropped-jacket.html">
+                <div class="collection-product-image">
+                    <img src="images/products/cropped-jacket/hero.webp" width="720" height="1280" alt="The Cropped Jacket in Coral, Onyx, Lime, Sage and Khaki" loading="lazy" decoding="async">
+                </div>
+            </a>
             <div class="product-info collection-product-info">
-                <h3>Tailored Trouser</h3>
-                <p>ZMW 980</p>
+                <h3>The Cropped Jacket</h3>
+                <p>K200</p>
             </div>
             <div class="purchase collection-product-actions">
-                <a href="shop.html" class="collection-shop-link">Explore in Shop</a>
+                <a href="pieces/cropped-jacket.html" class="collection-shop-link">View The Cropped Jacket</a>
             </div>
         </article>
 
@@ -624,6 +630,7 @@
 <script src="header.js"></script>
     <script src="config.js"></script>
 <script src="products.js"></script>
+<script src="catalog.js"></script>
 <script src="cart.js"></script>
 <script src="auth.js"></script>
 <script src="script.js"></script>

@@ -2,14 +2,17 @@
    KRINT TUFWALE: admin.js (seller orders page)
    ============================================================ */
 (() => {
-    const TOKEN_KEY = 'kt_admin_token';   // separate from customers' kt_token
+    const TOKEN_KEY = 'kt_admin_token';   // passphrase sessions
+    const ACCOUNT_KEY = 'kt_token';       // same key the shop uses
 
     const $ = (id) => document.getElementById(id);
     const loginBox = $('adminLogin');
     const loginForm = $('adminLoginForm');
+    const accountForm = $('adminAccountForm');
     const loginStatus = $('adminLoginStatus');
     const passwordInput = $('adminPassword');
     const ordersBox = $('adminOrders');
+    const desk = $('adminDesk');
     const actions = $('adminActions');
     const filtersEl = $('adminFilters');
     const listEl = $('adminList');
@@ -65,8 +68,12 @@
 
     /* ---------- api ---------- */
 
+    function currentToken() {
+        return sessionStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(ACCOUNT_KEY) || '';
+    }
+
     async function api(path, options = {}) {
-        const token = sessionStorage.getItem(TOKEN_KEY);
+        const token = currentToken();
         let res;
         try {
             res = await fetch(`${API_BASE}${path}`, {
@@ -95,11 +102,14 @@
 
     function signOut(message = '') {
         sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(ACCOUNT_KEY);
         orders = [];
+        if (desk) desk.hidden = true;
         ordersBox.hidden = true;
         actions.hidden = true;
         loginBox.hidden = false;
-        document.title = 'Orders | Krint Tufwale';
+        window.KTAdmin.ready = false;
+        document.title = 'Seller | Krint Tufwale';
         setText(loginStatus, message);
     }
 
@@ -175,10 +185,22 @@
         setText(statusEl, '');
     }
 
+    function showDesk(which) {
+        const products = which !== 'orders';
+        $('adminProducts').hidden = !products;
+        ordersBox.hidden = products;
+        $('deskProducts').setAttribute('aria-selected', String(products));
+        $('deskOrders').setAttribute('aria-selected', String(!products));
+    }
+
     async function start() {
         loginBox.hidden = true;
-        ordersBox.hidden = false;
+        if (desk) desk.hidden = false;
+        ordersBox.hidden = true;
         actions.hidden = false;
+        showDesk('products');
+        window.KTAdmin.ready = true;
+        document.dispatchEvent(new Event('kt-admin-ready'));
         try {
             await load();
         } catch (err) {
@@ -188,6 +210,49 @@
     }
 
     /* ---------- events ---------- */
+
+    accountForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        setText(loginStatus, '');
+        const email = $('adminEmail').value.trim();
+        const password = $('adminAccountPassword').value;
+        if (!email || !password) {
+            setText(loginStatus, 'Enter the email and password for an admin account.');
+            return;
+        }
+        try {
+            const res = await fetch(`${API_BASE}/auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setText(loginStatus, data.error || 'Could not sign in.');
+                return;
+            }
+            sessionStorage.setItem(ACCOUNT_KEY, data.token);
+            sessionStorage.removeItem(TOKEN_KEY);
+            $('adminAccountPassword').value = '';
+            const session = await fetch(`${API_BASE}/admin/session`, {
+                headers: { Authorization: `Bearer ${data.token}` },
+            });
+            if (session.status === 403) {
+                window.location.replace('/index.html');
+                return;
+            }
+            if (!session.ok) {
+                setText(loginStatus, 'Could not open the seller desk.');
+                return;
+            }
+            await start();
+        } catch (err) {
+            setText(loginStatus, 'Could not reach the server.');
+        }
+    });
+
+    $('deskProducts').addEventListener('click', () => showDesk('products'));
+    $('deskOrders').addEventListener('click', () => showDesk('orders'));
 
     loginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -255,10 +320,22 @@
 
     // Pick up new orders without a manual refresh
     setInterval(() => {
-        if (!document.hidden && sessionStorage.getItem(TOKEN_KEY)) {
+        if (!document.hidden && currentToken()) {
             load({ quiet: true }).catch(() => {});
         }
     }, 60 * 1000);
 
-    if (sessionStorage.getItem(TOKEN_KEY)) start();
+    window.KTAdmin = { api, esc, formatZMW, ready: false };
+
+    if (currentToken()) {
+        fetch(`${API_BASE}/admin/session`, { headers: { Authorization: `Bearer ${currentToken()}` } })
+            .then(async (res) => {
+                if (res.status === 403) {
+                    window.location.replace('/index.html');
+                    return;
+                }
+                if (res.ok) await start();
+            })
+            .catch(() => {});
+    }
 })();

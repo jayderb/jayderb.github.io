@@ -1,5 +1,7 @@
 require('dotenv').config();
 
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 
@@ -8,6 +10,8 @@ const ordersRoute = require('./routes/orders');
 const authRoute = require('./routes/auth');
 const { retryUnnotifiedOrders } = require('./notifications');
 const adminRoute = require('./routes/admin');
+const productsRoute = require('./routes/products');
+const { seedIfEmpty } = require('./products-seed');
 const app = express();
 app.set('trust proxy', 1); // trust X-Forwarded-* headers (for rate limiting, etc.)
 app.disable('x-powered-by'); // don't reveal the backend framework
@@ -33,6 +37,15 @@ app.use(cors({
 
 app.use(express.json({ limit: '100kb' }));
 
+const uploadDir = path.join(__dirname, '..', 'data', 'uploads');
+fs.mkdirSync(uploadDir, { recursive: true });
+app.use('/api/media', express.static(uploadDir, {
+    index: false,
+    dotfiles: 'deny',
+    fallthrough: false,
+    maxAge: '7d',
+}));
+
 app.get('/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
@@ -41,6 +54,14 @@ app.use('/api', authRoute);
 app.use('/api', contactRoute);
 app.use('/api', ordersRoute);
 app.use('/api', adminRoute);
+app.use('/api', productsRoute);
+
+try {
+    const seeded = seedIfEmpty();
+    if (seeded.inserted) console.log(`Seeded ${seeded.inserted} catalogue piece(s).`);
+} catch (err) {
+    console.error('Catalogue seed failed:', err);
+}
 // Fallback error handler (e.g. CORS rejection, JSON parse errors)
 app.use((err, req, res, next) => {
     console.error(err);

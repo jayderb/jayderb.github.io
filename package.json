@@ -9,7 +9,9 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "serve": "node src/index.js",
-    "seo": "node scripts/generate-seo.js"
+    "seo": "node scripts/generate-seo.js",
+    "seo:live": "node scripts/generate-seo.js --live",
+    "seed": "node scripts/seed-products.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.0",
@@ -19,8 +21,10 @@
     "express": "^4.19.2",
     "express-rate-limit": "^7.4.0",
     "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
     "nodemailer": "^10.2.1"
-    
   },
-  "engines": { "node": ">=22 <25" }
+  "engines": {
+    "node": ">=22 <25"
+  }
 }
