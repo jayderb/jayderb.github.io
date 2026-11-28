@@ -165,6 +165,7 @@
     }
 
     function renderList() {
+        listEl.removeAttribute('aria-busy');
         const shown = filter === 'all' ? orders : orders.filter((o) => o.status === filter);
         listEl.innerHTML = shown.length
             ? shown.map(orderCard).join('')
@@ -172,6 +173,9 @@
     }
 
     async function load({ quiet = false } = {}) {
+        if (!quiet && listEl && !listEl.querySelector('.admin-order') && window.KTUX) {
+            KTUX.fillSkeleton(listEl, 3, 'orders', 'Loading orders…');
+        }
         const data = await api('/admin/orders');
         orders = data.orders;
         statuses = data.statuses;
@@ -205,7 +209,9 @@
             await load();
         } catch (err) {
             if (!loginBox.hidden) return;   // signOut() already took over
+            if (window.KTUX) KTUX.clearSkeleton(listEl);
             setText(statusEl, err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
         }
     }
 
@@ -220,6 +226,8 @@
             setText(loginStatus, 'Enter the email and password for an admin account.');
             return;
         }
+        const button = accountForm.querySelector('button[type="submit"]');
+        if (window.KTUX) KTUX.busy(button, true, 'Signing in…');
         try {
             const res = await fetch(`${API_BASE}/auth/login`, {
                 method: 'POST',
@@ -228,7 +236,9 @@
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                setText(loginStatus, data.error || 'Could not sign in.');
+                const message = data.error || 'Could not sign in.';
+                setText(loginStatus, message);
+                if (window.KTUX) KTUX.toast(message, { type: 'error' });
                 return;
             }
             sessionStorage.setItem(ACCOUNT_KEY, data.token);
@@ -243,11 +253,15 @@
             }
             if (!session.ok) {
                 setText(loginStatus, 'Could not open the seller desk.');
+                if (window.KTUX) KTUX.toast('Could not open the seller desk.', { type: 'error' });
                 return;
             }
             await start();
         } catch (err) {
             setText(loginStatus, 'Could not reach the server.');
+            if (window.KTUX) KTUX.toast("The store didn't respond. Please try again.", { type: 'error' });
+        } finally {
+            if (window.KTUX) KTUX.busy(button, false);
         }
     });
 
@@ -263,6 +277,8 @@
             return;
         }
 
+        const button = loginForm.querySelector('button[type="submit"]');
+        if (window.KTUX) KTUX.busy(button, true, 'Signing in…');
         try {
             const { token } = await api('/admin/login', {
                 method: 'POST',
@@ -273,6 +289,9 @@
             await start();
         } catch (err) {
             setText(loginStatus, err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
+        } finally {
+            if (window.KTUX) KTUX.busy(button, false);
         }
     });
 
@@ -304,16 +323,22 @@
             if (order) order.status = next;
             renderFilters();
             if (filter !== 'all' && filter !== next) renderList();   // it no longer belongs in this tab
+            if (window.KTUX) KTUX.toast('Order updated.', { type: 'success' });
         } catch (err) {
             select.value = previous;
             setText(statusEl, err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
         } finally {
             select.disabled = false;
         }
     });
 
     $('adminRefresh').addEventListener('click', () => {
-        load().catch((err) => setText(statusEl, err.message));
+        load().catch((err) => {
+            if (window.KTUX) KTUX.clearSkeleton(listEl);
+            setText(statusEl, err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
+        });
     });
 
     $('adminSignOut').addEventListener('click', () => signOut());

@@ -2319,3 +2319,310 @@ header nav a,
     padding: 1rem 1.1rem;
     margin-top: 1rem;
 }
+
+/* ------------------------------------------------------------
+   Loading, notices, and small feedback. Brand colours only.
+   The global prefers-reduced-motion rule above already
+   collapses these animations to a single instant frame.
+   ------------------------------------------------------------ */
+
+:focus-visible:not(.card-swatch) {
+    outline: 2px solid var(--kt-color-accent) !important;
+    outline-offset: 3px;
+}
+
+.kt-bar[hidden],
+.kt-notice[hidden],
+.kt-offline[hidden],
+.kt-notice-retry[hidden],
+.kt-upload-note[hidden] {
+    display: none !important;
+}
+
+.kt-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 4000;
+    height: 4px;
+    pointer-events: none;
+    background: rgba(168, 116, 67, .18);
+}
+
+.kt-bar > span {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: #a87443;
+    box-shadow: 0 0 10px rgba(168, 116, 67, .55);
+}
+
+.kt-notice {
+    position: fixed;
+    top: 4px;
+    left: 0;
+    right: 0;
+    z-index: 3990;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--kt-color-surface);
+    color: var(--kt-color-ink);
+    border-bottom: 1px solid var(--kt-color-border);
+    font-family: var(--kt-font-body);
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.kt-notice p {
+    margin: 0;
+}
+
+.kt-notice.is-error p {
+    color: #6e3b32;
+}
+
+.kt-notice-retry,
+.kt-notice-dismiss,
+.kt-toast-close {
+    font-family: var(--kt-font-body);
+    cursor: pointer;
+}
+
+.kt-notice-retry {
+    border: 0;
+    background: var(--kt-color-ink);
+    color: var(--kt-color-paper);
+    padding: 7px 12px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    font-size: 11px;
+}
+
+.kt-notice-dismiss,
+.kt-toast-close {
+    border: 0;
+    background: transparent;
+    color: var(--kt-color-ink);
+    font-size: 18px;
+    line-height: 1;
+    padding: 0 2px;
+}
+
+.kt-offline {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3980;
+    padding: 10px 16px;
+    background: var(--kt-color-ink);
+    color: var(--kt-color-paper);
+    font-family: var(--kt-font-body);
+    font-size: 13px;
+    text-align: center;
+}
+
+.kt-toasts {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 4010;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(360px, calc(100% - 48px));
+    pointer-events: none;
+}
+
+.kt-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 12px 12px 14px;
+    background: var(--kt-color-surface);
+    color: var(--kt-color-ink);
+    border: 1px solid var(--kt-color-border);
+    border-left: 3px solid var(--kt-color-accent);
+    box-shadow: var(--kt-shadow);
+    font-family: var(--kt-font-body);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.kt-toast p {
+    margin: 0;
+    flex: 1;
+}
+
+.kt-toast-success {
+    border-left-color: var(--kt-color-olive);
+}
+
+.kt-toast-error {
+    border-left-color: #8a4a3a;
+}
+
+.kt-toast.is-leaving {
+    opacity: 0;
+}
+
+button.kt-busy {
+    cursor: progress;
+}
+
+button.kt-busy::after {
+    content: "";
+    display: inline-block;
+    width: .72em;
+    height: .72em;
+    margin-left: .55em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    vertical-align: -1px;
+    animation: kt-spin .7s linear infinite;
+}
+
+.kt-upload-note {
+    margin: 6px 0 0;
+    color: var(--kt-color-muted);
+    font-size: 12px;
+}
+
+.kt-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.kt-skel {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    background: #e4ddd2;
+}
+
+.kt-skel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 253, 249, .72), transparent);
+    transform: translateX(-100%);
+    animation: kt-shimmer 1.35s ease-in-out infinite;
+}
+
+.kt-skel-card,
+.kt-skel-block {
+    pointer-events: none;
+}
+
+.kt-skel-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.kt-skel-media {
+    aspect-ratio: 4 / 5;
+}
+
+.kt-skel-card.is-home .kt-skel-media {
+    aspect-ratio: .78;
+}
+
+.kt-skel-line {
+    height: 12px;
+    width: 68%;
+}
+
+.kt-skel-line.short {
+    width: 38%;
+}
+
+.kt-skel-title {
+    height: 42px;
+    width: 86%;
+    margin: 16px 0 10px;
+}
+
+.kt-skel-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 16px;
+    background: #fff;
+    border: 1px solid rgba(32, 28, 24, .12);
+}
+
+.kt-product-skeleton {
+    width: min(var(--kt-content-width), 100%);
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1.05fr .95fr;
+    gap: clamp(36px, 6vw, 88px);
+    align-items: start;
+}
+
+.kt-product-skeleton .kt-skel-media {
+    aspect-ratio: 4 / 5;
+}
+
+.cart-count.kt-bump {
+    animation: kt-bump .45s ease;
+}
+
+img.kt-lazy:not(.kt-ready) {
+    opacity: 0;
+}
+
+img.kt-lazy.kt-fade.kt-ready {
+    animation: kt-fade .4s ease;
+}
+
+:has(> img.kt-lazy:not(.kt-ready)) {
+    background-color: #e8e2d8;
+}
+
+@keyframes kt-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes kt-shimmer {
+    to { transform: translateX(100%); }
+}
+
+@keyframes kt-bump {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.35); }
+    100% { transform: scale(1); }
+}
+
+@keyframes kt-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@media (max-width: 720px) {
+    .kt-toasts {
+        left: 16px;
+        right: 16px;
+        width: auto;
+    }
+
+    .kt-product-skeleton {
+        grid-template-columns: 1fr;
+    }
+}

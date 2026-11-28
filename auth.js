@@ -371,7 +371,10 @@ const KTAuth = (() => {
             if (input.name && input.name !== 'confirm') payload[input.name] = input.value;
         });
 
-        if (submitBtn) submitBtn.disabled = true;
+        const busyLabel = endpoint === 'signup' ? 'Creating account…' : 'Signing in…';
+        if (window.KTUX) KTUX.busy(submitBtn, true, busyLabel);
+        else if (submitBtn) submitBtn.disabled = true;
+        let signedIn = false;
 
         try {
             const res = await fetch(`${API_BASE}/auth/${endpoint}`, {
@@ -383,24 +386,35 @@ const KTAuth = (() => {
 
             if (!res.ok) {
                 const detail = data.details ? Object.values(data.details)[0] : data.error;
-                showFormStatus(form, detail || 'Something went wrong. Please try again.', true);
+                const message = detail || 'Something went wrong. Please try again.';
+                showFormStatus(form, message, true);
+                if (window.KTUX) KTUX.toast(message, { type: 'error' });
                 return;
             }
 
             // Signed in — keep the token + user, then hop back
+            signedIn = true;
             setToken(data.token);
             setUser(data.user);
+            if (window.KTUX) {
+                KTUX.toast(endpoint === 'signup' ? 'Account created.' : 'Signed in.', { type: 'success', later: true });
+            }
 
             const target = nextPageAfterAuth();
             if (typeof window.__ktTestNavigate === 'function') {
                 window.__ktTestNavigate(target);
             } else {
+                if (window.KTUX) KTUX.markNavigation();
                 window.location.href = target;
             }
         } catch (err) {
             showFormStatus(form, 'Network error. Is the backend running?', true);
+            if (window.KTUX) KTUX.toast("The store didn't respond. Please try again.", { type: 'error' });
         } finally {
-            if (submitBtn) submitBtn.disabled = false;
+            if (!signedIn) {
+                if (window.KTUX) KTUX.busy(submitBtn, false);
+                else if (submitBtn) submitBtn.disabled = false;
+            }
         }
     }
 

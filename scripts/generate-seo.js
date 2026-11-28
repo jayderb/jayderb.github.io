@@ -804,6 +804,7 @@ function productRedirectScript(products) {
 }
 
 const LOCAL_ASSETS = [
+    "ux.js",
     "style.css",
     "products.css",
     "storefront-redesign.css",
@@ -829,6 +830,16 @@ const assetVersions = new Map(LOCAL_ASSETS.map((file) => {
     const hash = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex").slice(0, 10);
     return [file, hash];
 }));
+
+/* ux.js has to run before config.js, which pings the API immediately. */
+function ensureUxScript(html) {
+    if (/ux\.js/.test(html)) return html;
+    return html.replace(
+        /([ \t]*)<script\s+src=(["'])(\/?)config\.js/i,
+        (match, indent, quote, slash) =>
+            `${indent}<script src=${quote}${slash}ux.js${quote}></script>\n${indent}<script src=${quote}${slash}config.js`
+    );
+}
 
 /* Stamp local CSS and JS links so a changed file is a new URL.
    CDN links are left alone. An existing ?v= is replaced. */
@@ -1127,6 +1138,7 @@ ${headerHtml("shop.html")}
     </main>
     ${footerHtml()}
     <script src="/header.js"></script>
+    <script src="/ux.js"></script>
     <script src="/config.js"></script>
     <script src="/products.js"></script>
     <script src="/catalog.js"></script>
@@ -1445,6 +1457,7 @@ function updatePages(products) {
             html = replaceMarked(html, "faq-body", faqBody(products));
         }
         html = patchHelpLinks(html);
+        html = ensureUxScript(html);
         html = stampAssets(html);
         fs.writeFileSync(file, html);
     }
