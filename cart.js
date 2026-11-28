@@ -89,7 +89,7 @@ const Cart = (() => {
 
         write(cart);
         renderCartBadge();
-        if (typeof window !== "undefined" && window.KTUX && typeof getProductById === "function") {
+        if (!(variants && variants.quiet) && typeof window !== "undefined" && window.KTUX && typeof getProductById === "function") {
             const product = getProductById(id);
             const name = product && product.name ? product.name : "Piece";
             KTUX.toast("Added " + name + " to your bag.", { type: "success" });
