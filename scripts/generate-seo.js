@@ -712,6 +712,8 @@ const LOCAL_ASSETS = [
     "password-reset.js",
     "orders.css",
     "orders.js",
+    "notifications.js",
+    "admin-payments.js",
 ];
 
 const assetVersions = new Map(LOCAL_ASSETS.map((file) => {
@@ -728,6 +730,15 @@ function ensureUxScript(html) {
         /([ \t]*)<script\s+src=(["'])(\/?)config\.js/i,
         (match, indent, quote, slash) =>
             `${indent}<script src=${quote}${slash}ux.js${quote}></script>\n${indent}<script src=${quote}${slash}config.js`
+    );
+}
+
+function ensureNotificationsScript(html) {
+    if (/notifications\.js/.test(html)) return html;
+    return html.replace(
+        /([ \t]*)<script\s+src=(["'])(\/?)auth\.js(?:\?[^"']*)?\2\s*>\s*<\/script>/i,
+        (match, indent, quote, slash) =>
+            `${match}\n${indent}<script src=${quote}${slash}notifications.js${quote}></script>`
     );
 }
 
@@ -786,6 +797,21 @@ function headerHtml(activeFile) {
                         <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
                         <span class="cart-count"></span>
                     </a>
+                    <div class="kt-bell" data-kt-bell hidden>
+                        <button type="button" class="kt-bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
+                            <i class="fa-solid fa-bell" aria-hidden="true"></i>
+                            <span class="kt-bell-badge" hidden>0</span>
+                        </button>
+                        <div class="kt-bell-panel" hidden>
+                            <div class="kt-bell-head">
+                                <span>Notifications</span>
+                                <button type="button" data-bell-read-all>Mark all read</button>
+                            </div>
+                            <ul class="kt-bell-list"></ul>
+                            <p class="kt-bell-empty" hidden>You're up to date.</p>
+                            <button type="button" class="kt-bell-enable" data-bell-enable>Turn on browser alerts</button>
+                        </div>
+                    </div>
                     <a href="/login.html" aria-label="User account">
                         <i class="fa-solid fa-user" aria-hidden="true"></i>
                     </a>
@@ -1034,6 +1060,7 @@ ${headerHtml("shop.html")}
     <script src="/catalog.js"></script>
     <script src="/cart.js"></script>
     <script src="/auth.js"></script>
+    <script src="/notifications.js"></script>
     <script src="/script.js"></script>
 </body>
 </html>
@@ -1312,6 +1339,7 @@ function updatePages(products) {
         }
         html = patchHelpLinks(html);
         html = ensureUxScript(html);
+        html = ensureNotificationsScript(html);
         html = stampAssets(html);
         fs.writeFileSync(file, html);
     }

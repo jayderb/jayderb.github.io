@@ -19,7 +19,10 @@ const {
     updateUserProfile,
     createOrder,
     updateOrderStatus,
+    setUserAdmin,
+    createNotification,
 } = require('../src/db/database');
+const { noticeForStatus } = require('../src/order-flow');
 
 const PASSWORD = 'Harbour-lane-48';
 
@@ -102,6 +105,31 @@ const CHANDA_ORDERS = [
         ],
         steps: [],
     },
+    {
+        placedAt: '2026-11-28 08:10:00',
+        address: 'Plot 14 Ibex Hill, Lusaka',
+        items: [line('fine-knit-polo', 'Fine Knit Polo', 'M', 'Black', 1, 850)],
+        steps: [
+            { status: 'confirmed', at: '2026-11-28 08:40:00' },
+            { status: 'awaiting_payment', at: '2026-11-28 09:05:00' },
+        ],
+        payment: {
+            reference: 'MP260128.0905.K7',
+            note: 'Sent from my phone',
+            at: '2026-11-28 09:20:00',
+        },
+        notices: ['confirmed', 'awaiting_payment'],
+    },
+    {
+        placedAt: '2026-11-28 11:15:00',
+        address: 'Plot 14 Ibex Hill, Lusaka',
+        items: [line('everyday-polo', 'Everyday Polo', 'M', 'Black', 1, 650)],
+        steps: [
+            { status: 'confirmed', at: '2026-11-28 11:40:00' },
+            { status: 'awaiting_payment', at: '2026-11-28 12:00:00' },
+        ],
+        notices: ['awaiting_payment'],
+    },
 ];
 
 async function upsertShopper(shopper, passwordHash) {
@@ -132,6 +160,8 @@ function clearOrders(userId) {
     if (!ids.length) return;
     const marks = ids.map(() => '?').join(', ');
     db.prepare(`DELETE FROM order_status_history WHERE order_id IN (${marks})`).run(...ids);
+    db.prepare(`DELETE FROM notifications WHERE user_id = ? OR order_id IN (${marks})`).run(userId, ...ids);
+    db.prepare(`UPDATE users SET unread_notifications = 0 WHERE id = ?`).run(userId);
     db.prepare(`DELETE FROM orders WHERE user_id = ?`).run(userId);
 }
 
@@ -156,6 +186,29 @@ function place(user, spec) {
         db.prepare(`UPDATE order_status_history SET created_at = ? WHERE order_id = ? AND status = ?`)
             .run(step.at, id, step.status);
     });
+    if (spec.payment) {
+        db.prepare(`
+            UPDATE orders
+            SET payment_submitted = 1,
+                payment_reference = ?,
+                payment_note = ?,
+                payment_submitted_at = ?
+            WHERE id = ?
+        `).run(spec.payment.reference, spec.payment.note || null, spec.payment.at, id);
+    }
+    (spec.notices || []).forEach((status) => {
+        const notice = noticeForStatus({ id, total_zmw: total, user_id: user.id }, status);
+        if (!notice) return;
+        createNotification({
+            userId: user.id,
+            orderId: id,
+            type: notice.type,
+            title: notice.title,
+            body: notice.body,
+            href: `/order.html?id=${id}`,
+            highlight: notice.highlight,
+        });
+    });
     return id;
 }
 
@@ -169,9 +222,18 @@ async function main() {
     clearOrders(emptyId);
 
     const ids = CHANDA_ORDERS.map((spec) => place({ ...chanda, id: chandaId }, spec));
+    const sellerId = await upsertShopper({
+        name: 'Seller Desk',
+        email: 'seller.demo@example.com',
+        phone: '',
+        deliveryAddress: '',
+    }, passwordHash);
+    setUserAdmin(sellerId, true);
     console.log(`Seeded ${ids.length} orders for ${chanda.email} (KT-${String(ids[0]).padStart(4, '0')} is delivered).`);
+    console.log('The newest order is awaiting payment. The one before it has a payment reference for the seller to approve.');
     console.log(`${empty.email} has no orders, for the empty state.`);
-    console.log('Local password for both accounts: Harbour-lane-48');
+    console.log('seller.demo@example.com is an admin on this database.');
+    console.log('Local password for these accounts: Harbour-lane-48');
 }
 
 main().catch((err) => {

@@ -37,7 +37,16 @@
 
     const formatZMW = (n) => `ZMW ${Number(n).toLocaleString('en-US')}`;
     const ref = (id) => `KT-${String(id).padStart(4, '0')}`;
-    const label = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    const STATUS_LABELS = {
+        all: 'All',
+        pending: 'Pending',
+        confirmed: 'Confirmed',
+        awaiting_payment: 'Awaiting payment',
+        paid: 'Paid',
+        delivered: 'Delivered',
+        cancelled: 'Cancelled',
+    };
+    const label = (s) => STATUS_LABELS[s] || (s.charAt(0).toUpperCase() + s.slice(1));
 
     // Google Maps URLs need no API key
     function mapLinks(o) {
@@ -157,6 +166,7 @@
                 </div>
                 <ul class="admin-lines">${lines}</ul>
             </div>
+            ${window.KTAdminPayments ? KTAdminPayments.block(o) : ''}
             <div class="admin-order-foot">
                 <span>Total</span>
                 <strong>${formatZMW(o.total_zmw)}</strong>
@@ -185,6 +195,10 @@
 
         renderFilters();
         renderList();
+        if (window.KTAdminPayments) {
+            KTAdminPayments.bind(listEl, api);
+            KTAdminPayments.revenue(data.revenue_zmw);
+        }
         updatedEl.textContent = `Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
         setText(statusEl, '');
     }
@@ -204,6 +218,7 @@
         actions.hidden = false;
         showDesk('products');
         window.KTAdmin.ready = true;
+        if (window.KTAdminPayments) KTAdminPayments.mountSettings(api);
         document.dispatchEvent(new Event('kt-admin-ready'));
         try {
             await load();
@@ -342,6 +357,13 @@
     });
 
     $('adminSignOut').addEventListener('click', () => signOut());
+
+    document.addEventListener('kt-orders-reload', () => {
+        load().catch((err) => {
+            setText(statusEl, err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
+        });
+    });
 
     // Pick up new orders without a manual refresh
     setInterval(() => {

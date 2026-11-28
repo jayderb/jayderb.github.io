@@ -11,6 +11,7 @@
    else's order is a 404, so the API never confirms it exists.
    ============================================================ */
 const { notifySeller } = require('../notifications');
+const { notifyPlaced } = require('../order-notices');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const {
@@ -21,9 +22,16 @@ const {
     listOrdersForUser,
     countOrdersForUser,
     getOrderHistoryMap,
+    submitOrderPayment,
+    getAppSetting,
 } = require('../db/database');
 const { requireAuth } = require('../middleware/requireAuth');
 const catalog = require('../products-catalog');
+const {
+    ORDER_STATUSES,
+    paymentState,
+    paymentPayload,
+} = require('../order-flow');
 const { route } = require('../http');
 
 const router = express.Router();
@@ -40,9 +48,18 @@ const orderLimiter = rateLimit({
 const PHONE_REGEX = /^[+\d][\d\s\-()]{6,19}$/; // loose: +260 97..., 097..., etc.
 const MAX_QTY_PER_LINE = 10;
 const MAX_LINES = 50;
-const ORDER_STATUSES = ['pending', 'confirmed', 'paid', 'delivered', 'cancelled'];
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
+const REFERENCE_RE = /^[A-Za-z0-9][A-Za-z0-9 ._\-/]{1,79}$/;
+
+// "I've paid" only flags the order. It never sets status to paid.
+const paymentLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    message: { error: 'Too many payment updates. Please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
 
 function privateOrder(req, res, next) {
     res.set('Cache-Control', 'private, no-store');
@@ -75,6 +92,7 @@ function presentOrder(order, history) {
         status: order.status,
         created_at: order.created_at,
         history: Array.isArray(history) ? history : [],
+        payment: paymentState(order),
     };
 }
 
@@ -242,6 +260,7 @@ router.post('/orders', orderLimiter, requireAuth, route(async (req, res) => {
     }
 
     notifySeller(orderId);   // not awaited: the customer shouldn't wait on Gmail
+    await notifyPlaced(orderId);
     await rememberDelivery(req.user.id, phone, deliveryAddress);
 
     return res.status(201).json({
@@ -311,6 +330,43 @@ router.get('/orders/:id', privateOrder, requireAuth, route(async (req, res) => {
 
     const history = await getOrderHistoryMap([order.id]);
     return res.json({ order: presentOrder(order, history[Number(order.id)] || []) });
+}));
+
+router.get('/payment-settings', privateOrder, requireAuth, route(async (req, res) => {
+    const stored = await getAppSetting('payment');
+    res.json(paymentPayload(stored));
+}));
+
+router.post('/orders/:id/payment', privateOrder, requireAuth, paymentLimiter, route(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) {
+        return res.status(400).json({ error: 'Invalid order id.' });
+    }
+
+    const reference = String((req.body && req.body.reference) || '').trim();
+    const note = String((req.body && req.body.note) || '').trim().slice(0, 300);
+    if (!REFERENCE_RE.test(reference)) {
+        return res.status(400).json({
+            error: 'Enter the transaction reference from your payment.',
+        });
+    }
+
+    // status in the body is ignored. Paid is an admin approval, not a customer flag.
+    const result = await submitOrderPayment(id, req.user.id, { reference, note });
+    if (!result || result.error === 'missing') {
+        return res.status(404).json({ error: 'Order not found.' });
+    }
+    if (result.error === 'status') {
+        return res.status(409).json({
+            error: 'This order is not waiting for payment.',
+        });
+    }
+
+    const history = await getOrderHistoryMap([id]);
+    return res.json({
+        success: true,
+        order: presentOrder(result.order, history[id] || []),
+    });
 }));
 
 module.exports = router;

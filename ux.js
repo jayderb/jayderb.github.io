@@ -283,6 +283,9 @@
 
         const method = requestMethod(input, init);
         const quiet = isHealth(url);
+        // The bell polls unread count. Skip the progress bar so a
+        // 45-second check does not look like the page is loading.
+        if (/\/notifications\/unread(?:\?|$)/.test(url)) return nativeFetch(input, init);
         begin("api", false);
 
         return nativeFetch(input, init).then((res) => {

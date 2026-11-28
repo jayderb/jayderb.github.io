@@ -29,8 +29,8 @@
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <!-- seo:head:end -->
-    <link rel="stylesheet" href="style.css?v=6a5990ddb2">
-    <link rel="stylesheet" href="storefront-redesign.css?v=c97560c1bc">
+    <link rel="stylesheet" href="style.css?v=d8e1e8fea8">
+    <link rel="stylesheet" href="storefront-redesign.css?v=abdd7bdaf2">
     <!-- seo:jsonld:start -->
 
 <!-- seo:jsonld:end -->
@@ -186,6 +186,27 @@
         </section>
 
         <section class="admin-orders" id="adminOrders" role="tabpanel" hidden>
+            <details class="admin-payment-settings">
+                <summary>Payment instructions</summary>
+                <form id="adminPaymentForm" novalidate>
+                    <p class="admin-muted">Shoppers see this when an order is awaiting payment. Leave the number blank until it is the real mobile-money line. If it is blank, they are told you will contact them.</p>
+                    <label>Name on the account
+                        <input name="name" maxlength="80" autocomplete="off">
+                    </label>
+                    <label>Mobile money number
+                        <input name="number" maxlength="24" inputmode="tel" autocomplete="off">
+                    </label>
+                    <label>Network
+                        <input name="network" maxlength="40" autocomplete="off" placeholder="Airtel, MTN, Zamtel">
+                    </label>
+                    <label>Note
+                        <textarea name="note" maxlength="400" rows="3"></textarea>
+                    </label>
+                    <button type="submit" class="admin-save">Save payment details</button>
+                    <p class="form-status" id="adminPaymentStatus" role="status" hidden></p>
+                </form>
+            </details>
+            <p class="admin-revenue" id="adminRevenue"></p>
             <div class="admin-toolbar">
                 <div class="admin-filters" id="adminFilters"></div>
                 <span class="admin-updated" id="adminUpdated"></span>
@@ -197,9 +218,10 @@
 
 </main>
 
-<script src="ux.js?v=53d43bc816"></script>
+<script src="ux.js?v=47fa0edff1"></script>
 <script src="config.js?v=6dc955c4ca"></script>
-<script src="admin.js?v=fbb80cee6b"></script>
-<script src="admin-products.js?v=9793de9235"></script>
+<script src="admin-payments.js?v=644bbce7e4"></script>
+<script src="admin.js?v=f5ce3e8bb1"></script>
+<script src="admin-products.js?v=eed570c215"></script>
 </body>
 </html>

@@ -3,12 +3,21 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { signAdminToken } = require('../auth');
 const { requireAdmin } = require('../middleware/requireAdmin');
-const { listOrders, updateOrderStatus } = require('../db/database');
+const { listOrders, getOrder, getAppSetting, setAppSetting, rejectOrderPayment } = require('../db/database');
+const { changeOrderStatus, notifyRejection } = require('../order-notices');
+const {
+    ORDER_STATUSES,
+    REVENUE_STATUSES,
+    revenueZmw,
+    cleanPaymentSettings,
+    paymentSettingsError,
+    paymentPayload,
+} = require('../order-flow');
 const { route } = require('../http');
 
 const router = express.Router();
 
-const STATUSES = ['pending', 'confirmed', 'paid', 'delivered', 'cancelled'];
+const STATUSES = ORDER_STATUSES;
 
 // Only failed attempts count, so signing in normally never burns your allowance
 const adminLoginLimiter = rateLimit({
@@ -50,7 +59,14 @@ router.post('/admin/login', adminLoginLimiter, route(async (req, res) => {
 }));
 
 router.get('/admin/orders', requireAdmin, route(async (req, res) => {
-    res.json({ orders: await listOrders(), statuses: STATUSES });
+    const orders = await listOrders();
+    res.json({
+        orders,
+        statuses: STATUSES,
+        // Paid and delivered only. Confirmed and awaiting_payment are not revenue.
+        revenue_zmw: revenueZmw(orders),
+        revenue_statuses: REVENUE_STATUSES,
+    });
 }));
 
 router.patch('/admin/orders/:id', requireAdmin, route(async (req, res) => {
@@ -63,10 +79,66 @@ router.patch('/admin/orders/:id', requireAdmin, route(async (req, res) => {
     if (!STATUSES.includes(status)) {
         return res.status(400).json({ error: 'Unknown status.' });
     }
-    if (!await updateOrderStatus(id, status)) {
+    const order = await changeOrderStatus(id, status);
+    if (!order) {
         return res.status(404).json({ error: 'Order not found.' });
     }
-    return res.json({ success: true, id, status });
+    return res.json({ success: true, id, status: order.status });
+}));
+
+router.post('/admin/orders/:id/approve-payment', requireAdmin, route(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) {
+        return res.status(400).json({ error: 'Invalid order id.' });
+    }
+    const current = await getOrder(id);
+    if (!current) return res.status(404).json({ error: 'Order not found.' });
+    if (current.status !== 'awaiting_payment') {
+        return res.status(409).json({
+            error: 'Payment can only be approved while the order is awaiting payment.',
+        });
+    }
+    const order = await changeOrderStatus(id, 'paid');
+    return res.json({ success: true, id, status: 'paid', order });
+}));
+
+router.post('/admin/orders/:id/reject-payment', requireAdmin, route(async (req, res) => {
+    const id = Number(req.params.id);
+    const reason = String((req.body && req.body.reason) || '').trim().slice(0, 300);
+    if (!Number.isInteger(id) || id < 1) {
+        return res.status(400).json({ error: 'Invalid order id.' });
+    }
+    if (reason.length < 2) {
+        return res.status(400).json({ error: 'Add a short reason so the customer can try again.' });
+    }
+    const result = await rejectOrderPayment(id, reason);
+    if (!result || result.error === 'missing') {
+        return res.status(404).json({ error: 'Order not found.' });
+    }
+    if (result.error === 'status') {
+        return res.status(409).json({
+            error: 'Payment can only be rejected while the order is awaiting payment.',
+        });
+    }
+    try {
+        await notifyRejection(result.order, reason);
+    } catch (err) {
+        console.error('Payment rejection notice failed:', err);
+    }
+    return res.json({ success: true, id, status: result.order.status, order: result.order });
+}));
+
+router.get('/admin/settings/payment', requireAdmin, route(async (req, res) => {
+    const stored = await getAppSetting('payment');
+    res.json({ settings: cleanPaymentSettings(stored), public: paymentPayload(stored) });
+}));
+
+router.put('/admin/settings/payment', requireAdmin, route(async (req, res) => {
+    const settings = cleanPaymentSettings(req.body);
+    const error = paymentSettingsError(settings);
+    if (error) return res.status(400).json({ error });
+    await setAppSetting('payment', settings);
+    res.json({ settings, public: paymentPayload(settings) });
 }));
 
 module.exports = router;
