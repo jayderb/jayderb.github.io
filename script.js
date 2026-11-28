@@ -361,7 +361,24 @@ function renderHomeFeatured() {
    chosen colour is stored on the add-to-cart button for the bag. */
 const detailState = { size: null, color: null, product: null };
 
+function refreshAskWhatsapp() {
+    const link = document.getElementById("askWhatsapp");
+    if (!link || !link.dataset.waBase) return;
+    const generic = link.dataset.waMessage || "Hi Krint Tufwale, I'd like to ask about an order";
+    const product = detailState.product;
+    let message = generic;
+    if (product && product.name) {
+        const prefix = generic.replace(/\s+an order\.?$/i, "");
+        message = prefix + " " + product.name;
+        if (detailState.color) message += " in " + detailState.color;
+    }
+    const base = link.dataset.waBase;
+    const join = base.indexOf("?") === -1 ? "?" : "&";
+    link.href = base + join + "text=" + encodeURIComponent(message).replace(/'/g, "%27");
+}
+
 function updateVariantHint() {
+    refreshAskWhatsapp();
     const product = detailState.product;
     const detailButton = document.getElementById("detailAddToCart");
     const variantHint = document.getElementById("variantSelectionHint");

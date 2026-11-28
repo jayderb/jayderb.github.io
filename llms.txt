@@ -31,7 +31,7 @@ Shop categories: shirts, trousers, outerwear, knitwear, accessories.
 - [Collections](https://krinttufwale-001.web.app/collections.html): Everyday, Tailored and Essentials.
 - [Journal](https://krinttufwale-001.web.app/journal.html): Short notes on design and craft. Individual essays do not have their own URLs.
 - [Our Story](https://krinttufwale-001.web.app/our-story.html): Why the label began. Designed in Lusaka, Zambia.
-- [Contact](https://krinttufwale-001.web.app/contact.html): Lusaka, Zambia. Email hello@krinttufwale.com. Instagram handle @krinttufwale.
+- [Contact](https://krinttufwale-001.web.app/contact.html): Lusaka, Zambia. Email hello@krinttufwale.com. Facebook https://www.facebook.com/KrintTufwale. WhatsApp https://wa.me/260768266083. Instagram, TikTok, X profile URLs are not published.
 - [Questions](https://krinttufwale-001.web.app/faq.html): Answers that can be cited, and a list of policies that are not published yet.
 
 ## Answers you can cite
@@ -72,7 +72,7 @@ Cotton Overshirt, Straight Leg Trouser, Classic Cotton Shirt, Fine Knit Polo, St
 - Privacy policy: What customer, order and analytics data is collected, and how long it is kept. No privacy policy is published.
 - Street address: Only Lusaka, Zambia is published. There is no street, plot or postal code.
 - Phone number: The contact page shows +260 970 000 000. That number looks like a placeholder, and an older telephone link did not match those digits. Confirm the real number or remove the phone line.
-- Social profile URLs: The contact page shows the Instagram handle @krinttufwale. A profile URL is not published. Facebook, TikTok and X accounts are not named. Add a URL only for a profile that exists.
+- Social profile URLs: Facebook is published at https://www.facebook.com/KrintTufwale and WhatsApp at https://wa.me/260768266083. TikTok, Instagram and X are not confirmed, so those links stay hidden until a URL is pasted into site.config.json (social.tiktok, social.instagram or social.x). Add a URL only for a profile that exists.
 - Payment methods: Product pages say mobile-money checkout is coming soon and that orders are placed by email for now. Publish the methods you accept once they are live.
 - Confirm the contact inbox: hello@krinttufwale.com is printed on the site. Confirm the inbox is monitored before it is cited as the way to order.
 - Stock: Each Product offer is marked InStock because the piece is listed for sale and the catalogue has no inventory count. Say which pieces are unavailable.

@@ -9,7 +9,14 @@
   "founderAlternateName": "Krint Tufwale",
   "developer": "John Mambwe",
   "email": "hello@krinttufwale.com",
-  "instagramHandle": "@krinttufwale",
+  "social": {
+    "facebook": "https://www.facebook.com/KrintTufwale",
+    "tiktok": "",
+    "instagram": "",
+    "x": "",
+    "whatsapp": "https://wa.me/260768266083",
+    "whatsappMessage": "Hi Krint Tufwale, I'd like to ask about an order"
+  },
   "addressLocality": "Lusaka",
   "addressCountry": "ZM",
   "motto": "Tufwale Nokusansamuka",
@@ -92,7 +99,7 @@
       "id": "social",
       "title": "Social profile URLs",
       "public": true,
-      "detail": "The contact page shows the Instagram handle @krinttufwale. A profile URL is not published. Facebook, TikTok and X accounts are not named. Add a URL only for a profile that exists."
+      "detail": "Facebook is published at https://www.facebook.com/KrintTufwale and WhatsApp at https://wa.me/260768266083. TikTok, Instagram and X are not confirmed, so those links stay hidden until a URL is pasted into site.config.json (social.tiktok, social.instagram or social.x). Add a URL only for a profile that exists."
     },
     {
       "id": "payments",

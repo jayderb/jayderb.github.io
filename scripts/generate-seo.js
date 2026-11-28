@@ -229,6 +229,113 @@ function esc(value) {
     }[ch]));
 }
 
+function socialConfig() {
+    return config.social || {};
+}
+
+function socialUrl(key) {
+    return String(socialConfig()[key] || "").trim();
+}
+
+/* Profile and chat URLs that are safe to publish. An empty string hides that network. */
+function publishedProfileUrls() {
+    return ["facebook", "instagram", "tiktok", "x"]
+        .map((key) => socialUrl(key))
+        .filter((url) => /^https?:\/\//i.test(url));
+}
+
+function whatsappBase() {
+    const base = socialUrl("whatsapp");
+    return /^https?:\/\//i.test(base) ? base.split("?")[0] : "";
+}
+
+function whatsappMessage(product, color) {
+    const generic = socialUrl("whatsappMessage") || "Hi Krint Tufwale, I'd like to ask about an order";
+    if (!product || !product.name) return generic;
+    const prefix = generic.replace(/\s+an order\.?$/i, "");
+    let message = `${prefix} ${product.name}`;
+    if (color) message += ` in ${color}`;
+    return message;
+}
+
+function whatsappHref(message) {
+    const base = whatsappBase();
+    if (!base) return "";
+    if (!message) return base;
+    const text = encodeURIComponent(message).replace(/'/g, "%27");
+    return `${base}?text=${text}`;
+}
+
+function externalLink(href, label, visible) {
+    return `<a href="${esc(href)}" target="_blank" rel="noopener" aria-label="${esc(label)}">${visible}</a>`;
+}
+
+const SOCIAL_LINKS = [
+    ["facebook", "Krint Tufwale on Facebook", "FB", "fa-brands fa-facebook", "Facebook"],
+    ["instagram", "Krint Tufwale on Instagram", "IG", "fa-brands fa-instagram", "Instagram"],
+    ["tiktok", "Krint Tufwale on TikTok", "TT", "fa-brands fa-tiktok", "TikTok"],
+    ["x", "Krint Tufwale on X", "X", "fa-brands fa-x-twitter", "X"],
+];
+
+function footerSocialsInner() {
+    const parts = [];
+    for (const [key, label, short] of SOCIAL_LINKS) {
+        const href = socialUrl(key);
+        if (/^https?:\/\//i.test(href)) parts.push(externalLink(href, label, short));
+    }
+    const wa = whatsappHref(whatsappMessage());
+    if (wa) parts.push(externalLink(wa, "Message Krint Tufwale on WhatsApp", "WA"));
+    return parts.map((part) => `                    ${part}`).join("\n");
+}
+
+function contactChannelCards() {
+    const cards = [];
+    for (const [key, label, , icon, title] of SOCIAL_LINKS) {
+        const href = socialUrl(key);
+        if (!/^https?:\/\//i.test(href)) continue;
+        cards.push(`<div class="info-card reveal" id="${esc(key)}">
+<i class="${icon}" aria-hidden="true"></i>
+<h3>${esc(title)}</h3>
+<p><a href="${esc(href)}" target="_blank" rel="noopener" aria-label="${esc(label)}">Krint Tufwale</a></p>
+</div>`);
+    }
+    const wa = whatsappHref(whatsappMessage());
+    if (wa) {
+        cards.push(`<div class="info-card reveal" id="whatsapp">
+<i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+<h3>WhatsApp</h3>
+<p><a href="${esc(wa)}" target="_blank" rel="noopener" aria-label="Message Krint Tufwale on WhatsApp">Send a message</a></p>
+</div>`);
+    }
+    return cards.join("\n");
+}
+
+function askWhatsappHtml(product) {
+    const base = whatsappBase();
+    if (!base) return "";
+    const message = whatsappMessage(product);
+    const href = whatsappHref(message);
+    const label = product && product.name
+        ? `Ask Krint Tufwale about ${product.name} on WhatsApp`
+        : "Ask Krint Tufwale about an order on WhatsApp";
+    return `<a class="text-btn ask-whatsapp" id="askWhatsapp" href="${esc(href)}" data-wa-base="${esc(base)}" data-wa-message="${esc(socialUrl("whatsappMessage") || message)}" target="_blank" rel="noopener" aria-label="${esc(label)}">Ask on WhatsApp <span aria-hidden="true">→</span></a>`;
+}
+
+function contactSummary() {
+    const parts = [`Lusaka, Zambia`, `Email ${config.email}`];
+    const facebook = socialUrl("facebook");
+    const whatsapp = whatsappBase();
+    if (/^https?:\/\//i.test(facebook)) parts.push(`Facebook ${facebook}`);
+    if (whatsapp) parts.push(`WhatsApp ${whatsapp}`);
+    const missing = ["Instagram", "TikTok", "X"].filter((name, index) => {
+        const key = ["instagram", "tiktok", "x"][index];
+        return !/^https?:\/\//i.test(socialUrl(key));
+    });
+    let line = `${parts.join(". ")}.`;
+    if (missing.length) line += ` ${missing.join(", ")} profile URLs are not published.`;
+    return line;
+}
+
 function xml(value) {
     return String(value).replace(/[&<>"']/g, (ch) => ({
         "&": "&amp;",
@@ -400,6 +507,9 @@ function organizationNode() {
         description: config.description,
         slogan: config.motto,
         email: config.email,
+        ...(publishedProfileUrls().concat(whatsappBase() ? [whatsappBase()] : []).length
+            ? { sameAs: publishedProfileUrls().concat(whatsappBase() ? [whatsappBase()] : []) }
+            : {}),
         founder: {
             "@type": "Person",
             name: config.founder,
@@ -879,10 +989,7 @@ function footerHtml() {
                     <li><a href="mailto:hello@krinttufwale.com">hello@krinttufwale.com</a></li>
                 </ul>
                 <div class="footer-socials">
-                    <a href="/contact.html#instagram">IG</a>
-                    <span>FB</span>
-                    <span>TT</span>
-                    <span>X</span>
+${footerSocialsInner()}
                 </div>
             </div>
         </div>
@@ -976,6 +1083,9 @@ ${headerHtml("shop.html")}
                         <button type="button" class="add-to-cart detail-add-btn" id="detailAddToCart" data-product-id="${esc(product.id)}">Add to Cart</button>
                     </div>
                     <p class="product-detail-note">Designed in Lusaka, Zambia. Checkout with mobile money is coming soon — for now, orders are placed by email.</p>
+                    <!-- seo:ask-whatsapp:start -->
+                    ${askWhatsappHtml(product)}
+                    <!-- seo:ask-whatsapp:end -->
                 </div>
             </div>
             <div class="product-not-found" id="productNotFound" hidden>
@@ -1101,14 +1211,50 @@ function patchHelpLinks(html) {
         const pattern = new RegExp(`<a href=(["'])(?:|#)\\1>(\\s*)${label}(\\s*)</a>`, "g");
         next = next.replace(pattern, `<a href="${href}">$2${label}$3</a>`);
     }
-    next = next.replace(/<a href=(["'])(?:|#)\1>(\s*)IG(\s*)<\/a>/g, '<a href="/contact.html#instagram">$2IG$3</a>');
-    next = next.replace(/<a href=(["'])(?:|#)\1>(\s*)(FB|TT|X)(\s*)<\/a>/g, "<span>$2$3$4</span>");
     next = next.replace(/<a href=(["'])(?:|#)\1>(\s*)The Architect(\s*)<\/a>/g, "<span>$2The Architect$3</span>");
+    next = next.replace(
+        /<div class="footer-socials">[\s\S]*?<\/div>/g,
+        `<div class="footer-socials">\n${footerSocialsInner()}\n                </div>`,
+    );
+    next = patchContactChannels(next);
+    next = patchAskWhatsapp(next);
     next = next.replace(
         /<a href=(["'])tel:\+260000000000\1>(\s*)\+260 970 000 000(\s*)<\/a>/g,
         "<span>$2+260 970 000 000$3</span>",
     );
     return next;
+}
+
+function patchContactChannels(html) {
+    if (!html.includes('class="contact-info"')) return html;
+    let next = html.replace(
+        /<div class="info-card reveal" id="(?:instagram|facebook|tiktok|whatsapp|x)">[\s\S]*?<\/div>\s*/g,
+        "",
+    );
+    const cards = contactChannelCards();
+    if (next.includes("<!-- seo:contact-channels:start -->")) {
+        return replaceMarked(next, "contact-channels", cards);
+    }
+    const inserted = `<!-- seo:contact-channels:start -->\n${cards}\n<!-- seo:contact-channels:end -->`;
+    if (/id="phone"/.test(next)) {
+        return next.replace(
+            /(<div class="info-card reveal" id="phone">[\s\S]*?<\/div>)/,
+            `$1\n${inserted}\n`,
+        );
+    }
+    return next;
+}
+
+function patchAskWhatsapp(html) {
+    if (!html.includes("product-detail-note")) return html;
+    const block = askWhatsappHtml();
+    if (html.includes("<!-- seo:ask-whatsapp:start -->")) {
+        return replaceMarked(html, "ask-whatsapp", block);
+    }
+    return html.replace(
+        /(<p class="product-detail-note">[\s\S]*?<\/p>)/,
+        `$1\n            <!-- seo:ask-whatsapp:start -->\n            ${block}\n            <!-- seo:ask-whatsapp:end -->`,
+    );
 }
 
 function writeProducts(products) {
@@ -1200,7 +1346,7 @@ ${productLines.join("\n")}
 - [Collections](${abs("/collections.html")}): Everyday, Tailored and Essentials.
 - [Journal](${abs("/journal.html")}): Short notes on design and craft. Individual essays do not have their own URLs.
 - [Our Story](${abs("/our-story.html")}): Why the label began. Designed in Lusaka, Zambia.
-- [Contact](${abs("/contact.html")}): Lusaka, Zambia. Email ${config.email}. Instagram handle ${config.instagramHandle}.
+- [Contact](${abs("/contact.html")}): ${contactSummary()}
 - [Questions](${abs("/faq.html")}): Answers that can be cited, and a list of policies that are not published yet.
 
 ## Answers you can cite
@@ -1329,6 +1475,31 @@ function validate(products) {
     const jacket = fs.readFileSync(path.join(root, "pieces", "cropped-jacket.html"), "utf8");
     if (jacket.includes("cropped-jacket/hero.webp")) {
         errors.push("cropped-jacket page still uses the group photograph as its image");
+    }
+    const socialBlock = (home.match(/<div class="footer-socials">[\s\S]*?<\/div>/) || [""])[0];
+    if (!socialBlock.includes("https://www.facebook.com/KrintTufwale")) {
+        errors.push("footer is missing the Facebook link");
+    }
+    if (!socialBlock.includes("https://wa.me/260768266083")) {
+        errors.push("footer is missing the WhatsApp link");
+    }
+    if (!socialBlock.includes('target="_blank"') || !socialBlock.includes('rel="noopener"')) {
+        errors.push("footer social links are missing target=_blank rel=noopener");
+    }
+    if (!socialUrl("tiktok") && /tiktok/i.test(socialBlock)) errors.push("TikTok is visible while its URL is empty");
+    if (!socialUrl("instagram") && /instagram/i.test(socialBlock)) errors.push("Instagram is visible while its URL is empty");
+    if (!home.includes('"sameAs"') || !home.includes("https://www.facebook.com/KrintTufwale")) {
+        errors.push("home JSON-LD is missing the Facebook sameAs URL");
+    }
+    const piece = fs.readFileSync(path.join(root, "pieces", "cotton-overshirt.html"), "utf8");
+    if (!piece.includes("Ask on WhatsApp") || !piece.includes("Cotton%20Overshirt") && !piece.includes("Cotton Overshirt")) {
+        errors.push("product page is missing the Ask on WhatsApp link");
+    }
+    if (!llms.includes("https://www.facebook.com/KrintTufwale") || !llms.includes("https://wa.me/260768266083")) {
+        errors.push("llms.txt is missing Facebook or WhatsApp");
+    }
+    if (llms.includes("Instagram handle @krinttufwale")) {
+        errors.push("llms.txt still publishes the unconfirmed Instagram handle");
     }
     if (errors.length) {
         console.error(errors.join("\n"));
