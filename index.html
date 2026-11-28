@@ -148,6 +148,21 @@
           "url": "https://krinttufwale-001.web.app/pieces/fine-knit-polo.html"
         }
       ]
+    },
+    {
+      "@type": "VideoObject",
+      "name": "Krint Tufwale cropped leather jacket campaign",
+      "description": "Short campaign film of the Krint Tufwale cropped leather jacket.",
+      "thumbnailUrl": "https://krinttufwale-001.web.app/videos/kt-cropped-jacket.jpg",
+      "contentUrl": "https://krinttufwale-001.web.app/videos/kt-cropped-jacket.mp4",
+      "uploadDate": "2026-11-28",
+      "duration": "PT19.2S",
+      "inLanguage": "en-ZM",
+      "publisher": {
+        "@id": "https://krinttufwale-001.web.app/#organization"
+      },
+      "width": 1080,
+      "height": 1920
     }
   ]
 }
@@ -299,6 +314,7 @@ warmth and confidence of your everyday smile.
 
     <div class="campaign-overlay reveal">
 
+        <div class="campaign-copy">
         <p class="campaign-tag">
             KRINT TUFWALE
         </p>
@@ -315,8 +331,48 @@ warmth and confidence of your everyday smile.
         <a href="./collections.html">
             Explore Collection
         </a>
+        </div>
+
+        <figure class="campaign-film">
+            <img class="campaign-film-still" src="/videos/kt-cropped-jacket.jpg" alt="Krint Tufwale cropped leather jacket campaign" width="1080" height="1920">
+            <video
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="metadata"
+                poster="/videos/kt-cropped-jacket.jpg"
+                width="1080"
+                height="1920"
+                aria-label="Krint Tufwale cropped leather jacket campaign">
+                <source src="/videos/kt-cropped-jacket.mp4" type="video/mp4">
+                <img src="/videos/kt-cropped-jacket.jpg" alt="Krint Tufwale cropped leather jacket campaign" width="1080" height="1920">
+            </video>
+        </figure>
 
     </div>
+
+    <script>
+    (function () {
+        var video = document.querySelector(".campaign-film video");
+        if (!video || !window.matchMedia) return;
+        var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        function stop() {
+            video.removeAttribute("autoplay");
+            video.pause();
+        }
+        if (motion.matches) stop();
+        video.addEventListener("play", function () {
+            if (motion.matches) stop();
+        });
+        if (motion.addEventListener) {
+            motion.addEventListener("change", function () {
+                if (motion.matches) stop();
+                else video.play().catch(function () {});
+            });
+        }
+    })();
+    </script>
 
 </section>
 

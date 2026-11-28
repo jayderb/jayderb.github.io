@@ -475,6 +475,25 @@ function graph(nodes) {
     return { "@context": "https://schema.org", "@graph": nodes.filter(Boolean) };
 }
 
+function videoObjectNode() {
+    const video = config.campaignVideo;
+    if (!video || !video.contentUrl) return null;
+    const node = {
+        "@type": "VideoObject",
+        name: video.name,
+        description: video.description,
+        thumbnailUrl: abs(video.thumbnailUrl),
+        contentUrl: abs(video.contentUrl),
+        uploadDate: video.uploadDate,
+        duration: video.duration,
+        inLanguage: config.locale,
+        publisher: { "@id": `${SITE}/#organization` },
+    };
+    if (video.width) node.width = video.width;
+    if (video.height) node.height = video.height;
+    return node;
+}
+
 function jsonLdForPage(page, products) {
     if (page.private) return "";
     const faqs = answeredFaqs(products);
@@ -484,6 +503,7 @@ function jsonLdForPage(page, products) {
     nodes.push(webPageNode(withFaqs));
     if (page.crumbs) nodes.push(breadcrumbNode(page));
     if (page.file === "index.html") nodes.push(itemListNode(products.slice(0, 4), "Selected Krint Tufwale pieces"));
+    if (page.file === "index.html") nodes.push(videoObjectNode());
     if (page.file === "shop.html") nodes.push(itemListNode(products, "Krint Tufwale shop"));
     return jsonScript(graph(nodes));
 }
