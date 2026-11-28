@@ -11,7 +11,9 @@
     "serve": "node src/index.js",
     "seo": "node scripts/generate-seo.js",
     "seo:live": "node scripts/generate-seo.js --live",
-    "seed": "node scripts/seed-products.js"
+    "seed": "node scripts/seed-products.js",
+    "seed:orders": "node scripts/seed-orders.js",
+    "test:orders": "node scripts/test-order-access.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.0",

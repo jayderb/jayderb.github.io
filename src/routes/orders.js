@@ -1,17 +1,27 @@
 /* ============================================================
    KRINT TUFWALE — src/routes/orders.js
-   POST /api/orders      — place an order (requires sign-in)
-   GET  /api/orders/:id  — look up your own order (requires sign-in)
+   POST /api/orders       — place an order (requires sign-in)
+   GET  /api/orders/mine  — this account's orders, newest first
+   GET  /api/orders/:id   — one of this account's orders
 
    Prices are NEVER taken from the request body: items are
    validated against src/products-catalog.js and the total is
    recalculated server-side. Customer identity comes from the
-   session, never from the request body.
+   session, never from the request body. A lookup for someone
+   else's order is a 404, so the API never confirms it exists.
    ============================================================ */
 const { notifySeller } = require('../notifications');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const { createOrder, getOrder } = require('../db/database');
+const {
+    createOrder,
+    getOrder,
+    getUserById,
+    updateUserProfile,
+    listOrdersForUser,
+    countOrdersForUser,
+    getOrderHistoryMap,
+} = require('../db/database');
 const { requireAuth } = require('../middleware/requireAuth');
 const catalog = require('../products-catalog');
 
@@ -29,6 +39,75 @@ const orderLimiter = rateLimit({
 const PHONE_REGEX = /^[+\d][\d\s\-()]{6,19}$/; // loose: +260 97..., 097..., etc.
 const MAX_QTY_PER_LINE = 10;
 const MAX_LINES = 50;
+const ORDER_STATUSES = ['pending', 'confirmed', 'paid', 'delivered', 'cancelled'];
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 50;
+
+function privateOrder(req, res, next) {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+}
+
+function orderNumber(id) {
+    return `KT-${String(id).padStart(4, '0')}`;
+}
+
+function presentOrder(order, history) {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const itemCount = items.reduce((sum, item) => {
+        const qty = Number(item && item.qty);
+        return sum + (Number.isFinite(qty) ? qty : 0);
+    }, 0);
+
+    return {
+        id: Number(order.id),
+        number: orderNumber(order.id),
+        customer_name: order.customer_name,
+        email: order.email,
+        phone: order.phone || '',
+        delivery_address: order.delivery_address || '',
+        delivery_lat: order.delivery_lat == null ? null : order.delivery_lat,
+        delivery_lng: order.delivery_lng == null ? null : order.delivery_lng,
+        items,
+        item_count: itemCount,
+        total_zmw: order.total_zmw,
+        status: order.status,
+        created_at: order.created_at,
+        history: Array.isArray(history) ? history : [],
+    };
+}
+
+function parseOrderQuery(raw) {
+    const q = typeof raw === 'string' ? raw.trim() : '';
+    if (!q) return { active: false };
+    if (q.length > 40) return { error: 'Order number is too long.' };
+    const match = q.match(/^(?:KT[-\s]*)?0*(\d+)$/i);
+    if (!match) return { active: true, impossible: true };
+    const orderId = Number(match[1]);
+    if (!Number.isInteger(orderId) || orderId < 1) return { active: true, impossible: true };
+    return { active: true, orderId };
+}
+
+function parsePage(raw, fallback, max) {
+    if (raw === undefined || raw === '') return fallback;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 1 || (max && value > max)) return null;
+    return value;
+}
+
+function rememberDelivery(userId, phone, deliveryAddress) {
+    try {
+        const account = getUserById(userId);
+        if (!account || (account.phone && account.delivery_address)) return;
+        updateUserProfile(userId, {
+            name: account.name,
+            phone: account.phone || phone,
+            deliveryAddress: account.delivery_address || deliveryAddress,
+        });
+    } catch (err) {
+        console.error('Could not store delivery details on the account:', err);
+    }
+}
 
 function validateOrderItems(rawItems) {
     const errors = {};
@@ -162,6 +241,7 @@ router.post('/orders', orderLimiter, requireAuth, (req, res) => {
     }
 
     notifySeller(orderId);   // not awaited: the customer shouldn't wait on Gmail
+    rememberDelivery(req.user.id, phone, deliveryAddress);
 
     return res.status(201).json({
         success: true,
@@ -170,7 +250,50 @@ router.post('/orders', orderLimiter, requireAuth, (req, res) => {
     });
 });
 
-router.get('/orders/:id', requireAuth, (req, res) => {
+// Registered before /orders/:id so "mine" is never treated as an id.
+router.get('/orders/mine', privateOrder, requireAuth, (req, res) => {
+    const page = parsePage(req.query.page, 1, 10000);
+    const limit = parsePage(req.query.limit, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+    if (!page || !limit) {
+        return res.status(400).json({ error: 'Invalid page.' });
+    }
+
+    const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    if (status && !ORDER_STATUSES.includes(status)) {
+        return res.status(400).json({ error: 'Unknown status.' });
+    }
+
+    const query = parseOrderQuery(req.query.q);
+    if (query.error) return res.status(400).json({ error: query.error });
+
+    const filters = {
+        status: status || undefined,
+        orderId: query.orderId,
+    };
+
+    if (query.impossible) {
+        return res.json({ orders: [], page, limit, total: 0, pages: 0 });
+    }
+
+    const total = countOrdersForUser(req.user.id, filters);
+    const rows = listOrdersForUser(req.user.id, {
+        ...filters,
+        limit,
+        offset: (page - 1) * limit,
+    });
+    const history = getOrderHistoryMap(rows.map((order) => order.id));
+    const orders = rows.map((order) => presentOrder(order, history[Number(order.id)] || []));
+
+    return res.json({
+        orders,
+        page,
+        limit,
+        total,
+        pages: total === 0 ? 0 : Math.ceil(total / limit),
+    });
+});
+
+router.get('/orders/:id', privateOrder, requireAuth, (req, res) => {
     const id = Number(req.params.id);
 
     if (!Number.isInteger(id) || id < 1) {
@@ -179,12 +302,14 @@ router.get('/orders/:id', requireAuth, (req, res) => {
 
     const order = getOrder(id);
 
-    // 404 (not 403) so the API never confirms other users' orders exist
-    if (!order || order.user_id !== req.user.id) {
+    // 404 (not 403) so the API never confirms other users' orders exist.
+    // user_id is compared as a number: SQLite may hand it back as a bigint.
+    if (!order || Number(order.user_id) !== Number(req.user.id)) {
         return res.status(404).json({ error: 'Order not found.' });
     }
 
-    return res.json({ order });
+    const history = getOrderHistoryMap([order.id]);
+    return res.json({ order: presentOrder(order, history[Number(order.id)] || []) });
 });
 
 module.exports = router;
