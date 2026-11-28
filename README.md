@@ -85,7 +85,9 @@ Git and GitHub hold the source.
 ├── signup.html
 ├── forgot-password.html
 ├── reset-password.html
-├── admin.html                 Seller orders (off until ADMIN_PASSWORD is set)
+├── admin.html                 Seller desk (orders and catalogue) at /admin
+├── admin-products.js
+├── catalog.js                 Live catalogue, falls back to products.js
 │
 ├── style.css
 ├── products.css
@@ -146,7 +148,46 @@ npm run dev
 node serve.dev.js
 ```
 
-Open [http://localhost:8000](http://localhost:8000). That process serves the HTML and forwards `/api` to the API. On localhost, `config.js` already calls `http://localhost:4000/api`.
+Open [http://localhost:8000](http://localhost:8000). That process serves the HTML and forwards `/api` to the API. On localhost, `config.js` already calls `http://localhost:4000/api`. `/admin` on that server opens the seller desk.
+
+---
+
+## Seller desk
+
+The desk is at `/admin` (Firebase Hosting rewrites that to `admin.html`). It lists orders and the catalogue.
+
+Sign-in uses a normal account. The server allows the desk only when that account is an admin:
+
+- `is_admin` on the user row, set with `node scripts/grant-admin.js seller@example.com` (and `--revoke` to remove it). The script talks to the SQLite file in `DATABASE_PATH`. The person must already have signed up.
+- or `ADMIN_EMAILS` in the environment, a comma-separated list of account emails. When the API starts, each address that already has an account is marked admin. An address with no account is skipped and logged. Signing up later with that address does not make the new account an admin. Sign up first, then set the variable and restart. Use this on Render, where a script on your laptop cannot see the database.
+
+There is no password in the repository. The old seller passphrase (`ADMIN_PASSWORD`) still opens the desk if it is set. Leave it unset if you only want account admins.
+
+Customers who are signed in but are not admins are sent back to the home page. The header account menu shows an Admin link only for an admin account.
+
+### Catalogue
+
+Pieces live in the SQLite `products` table. The shop, the home selection, the product page and the real cards on the collections page read `GET /api/products`. `products.js` is the fallback when the API is down, and it is what `npm run seo` reads unless you point it at the API.
+
+An empty database is filled from `products.js` when the API starts. To add any static pieces that are missing later, without overwriting edits made in the desk:
+
+```bash
+npm run seed
+```
+
+Images uploaded in the desk are stored in `data/uploads` and served at `/api/media/…`. On Render’s free disk those files disappear when the service restarts. The Cropped Jacket photographs are files in `images/products/cropped-jacket/` and ship with the site.
+
+`npm run seo` writes the static `/pieces/` pages, sitemap, JSON-LD and `llms.txt` from `products.js`. Saving a piece in the desk does **not** rewrite those files. After catalogue edits that should be in search results, with the API running:
+
+```bash
+npm run seo:live
+```
+
+That reads `http://localhost:4000/api/products` (or `CATALOG_URL`) and regenerates the static files. Deploy Hosting again for them to go live. Until then, the shop still shows the piece from the API.
+
+### Firebase rules
+
+`firestore.rules` and `storage.rules` are in the repo and named from `firebase.json`. They are a prototype for when Firestore and Storage are turned on: anyone can read a published product, and only an admin (custom claim `admin: true`, or a document `admins/{uid}`) can write products or images. They are not deployed by this project. The desk you use today is enforced by the API, not by those rules. Review the rules before you deploy them. Deploying them does not move the catalogue into Firestore.
 
 The SQLite file is created at `DATABASE_PATH` (default `./data/krint.db`). The `data/` folder and `.env` are gitignored.
 
@@ -160,7 +201,8 @@ Set these names in `.env`. Keep the values on your machine.
 | `NODE_ENV` | In production, `ALLOWED_ORIGINS` must be set |
 | `DATABASE_PATH` | SQLite file path |
 | `JWT_SECRET` | Signs customer and seller tokens |
-| `ADMIN_PASSWORD` | Seller orders page. Leave it unset and that page stays off |
+| `ADMIN_PASSWORD` | Optional seller passphrase. Leave it unset to use account admins only |
+| `ADMIN_EMAILS` | On startup, mark these existing accounts as admin |
 | `EMAIL_USER` | Gmail address mail is sent from |
 | `EMAIL_PASS` | Gmail app password |
 | `CONTACT_TO_EMAIL` | Inbox for the contact form |

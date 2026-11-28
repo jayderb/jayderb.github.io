@@ -54,6 +54,10 @@ function validateOrderItems(rawItems) {
             errors.items = `Unknown product: ${(raw && raw.id) || '(missing id)'}`;
             break;
         }
+        if (product.availability === 'out_of_stock') {
+            errors.items = `${product.name} is sold out.`;
+            break;
+        }
         if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_LINE) {
             errors.items = `Invalid quantity for ${product.name} (1–${MAX_QTY_PER_LINE}).`;
             break;

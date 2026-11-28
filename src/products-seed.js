@@ -1,0 +1,75 @@
+/* ============================================================
+   KRINT TUFWALE — seed the SQLite catalogue from products.js
+
+   Inserts pieces that are not already in the database.
+   It does not overwrite a row the seller desk has edited.
+   ============================================================ */
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { countProducts, getProductRow, writeProduct } = require('./db/products');
+
+function loadStaticProducts() {
+    const file = path.join(__dirname, '..', 'products.js');
+    const code = fs.readFileSync(file, 'utf8');
+    const sandbox = { console };
+    sandbox.window = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(code, sandbox);
+    if (!Array.isArray(sandbox.KT_PRODUCTS)) {
+        throw new Error('products.js did not expose KT_PRODUCTS');
+    }
+    return sandbox.KT_PRODUCTS;
+}
+
+function staticToRecord(product) {
+    const variants = (product.colors || []).map((name) => {
+        const image = product.colorImages && product.colorImages[name];
+        return {
+            name,
+            hex: (product.swatches && product.swatches[name]) || '#cccccc',
+            images: image ? [image] : (product.image ? [product.image] : []),
+        };
+    });
+
+    return {
+        id: product.id,
+        name: product.name,
+        description: product.description || '',
+        priceZmw: product.price,
+        compareAtZmw: product.compareAt == null ? null : product.compareAt,
+        pricePrefix: product.pricePrefix === 'K' ? 'K' : '',
+        category: product.category,
+        collection: product.collection || '',
+        fit: product.fit || '',
+        badge: product.badge || null,
+        image: product.image || '',
+        variants,
+        sizes: product.sizes || [],
+        stock: product.stock == null ? null : product.stock,
+        availability: product.availability || 'unknown',
+        featured: Boolean(product.featured),
+        published: product.published !== false,
+        archived: false,
+        sortOrder: Number.isInteger(product.order) ? product.order : 0,
+    };
+}
+
+function seedMissing() {
+    const products = loadStaticProducts();
+    let inserted = 0;
+    for (const product of products) {
+        if (getProductRow(product.id)) continue;
+        writeProduct(staticToRecord(product));
+        inserted += 1;
+    }
+    return { inserted, total: countProducts() };
+}
+
+function seedIfEmpty() {
+    if (countProducts() > 0) return { inserted: 0, total: countProducts() };
+    return seedMissing();
+}
+
+module.exports = { seedMissing, seedIfEmpty, loadStaticProducts };

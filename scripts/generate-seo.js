@@ -40,6 +40,7 @@ const CATEGORY_LABEL = {
 
 const PRIVATE_PATHS = [
     "/admin.html",
+    "/admin",
     "/cart.html",
     "/login.html",
     "/signup.html",
@@ -200,8 +201,8 @@ const PAGES = [
     {
         file: "admin.html",
         path: "/admin.html",
-        title: "Orders | Krint Tufwale",
-        description: "Krint Tufwale seller orders. Not for public search.",
+        title: "Seller | Krint Tufwale",
+        description: "Krint Tufwale seller desk. Not for public search.",
         robots: "noindex, nofollow",
         private: true,
     },
@@ -241,10 +242,34 @@ function formatPrice(amount) {
     return `ZMW ${Number(amount).toLocaleString("en-US")}`;
 }
 
+function displayPrice(product, amount) {
+    const value = amount == null ? product.price : amount;
+    if (product && product.pricePrefix === "K") {
+        return `K${Number(value).toLocaleString("en-US")}`;
+    }
+    if (product && product.priceLabel && Number(value) === Number(product.price)) {
+        return product.priceLabel;
+    }
+    return formatPrice(value);
+}
+
 function imageSize(urlPath) {
     const file = path.join(root, urlPath.replace(/^\//, ""));
     if (!fs.existsSync(file)) return null;
     const buf = fs.readFileSync(file);
+    if (buf.length > 30 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
+        const chunk = buf.toString("ascii", 12, 16);
+        if (chunk === "VP8X") {
+            return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+        }
+        if (chunk === "VP8 " && buf.length >= 30) {
+            return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+        }
+        if (chunk === "VP8L" && buf.length >= 25) {
+            const bits = buf.readUInt32LE(21);
+            return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+        }
+    }
     if (buf.length > 24 && buf[0] === 0x89 && buf.toString("ascii", 1, 4) === "PNG") {
         return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
     }
@@ -272,7 +297,22 @@ function imageSize(urlPath) {
     return null;
 }
 
-function loadProducts() {
+async function loadProducts() {
+    if (process.argv.includes("--live") && !process.env.CATALOG_URL) {
+        process.env.CATALOG_URL = "http://localhost:4000/api/products";
+    }
+    if (process.env.CATALOG_URL) {
+        const res = await fetch(process.env.CATALOG_URL);
+        if (!res.ok) throw new Error(`CATALOG_URL responded ${res.status}`);
+        const data = await res.json();
+        const live = Array.isArray(data.products) ? data.products : data;
+        if (!Array.isArray(live) || live.length === 0) {
+            throw new Error("CATALOG_URL returned no products");
+        }
+        console.log(`SEO catalogue from ${process.env.CATALOG_URL} (${live.length} pieces).`);
+        console.log("Static /pieces pages are regenerated from that response. The seller desk does not update them on its own.");
+        return live.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+    }
     const code = fs.readFileSync(path.join(root, "products.js"), "utf8");
     const sandbox = { console };
     sandbox.window = sandbox;
@@ -305,13 +345,17 @@ function categoryLabel(product) {
 }
 
 function productBlurb(product) {
-    const colours = product.colors.join(", ");
-    const sizes = product.sizes.join(", ");
-    return `${product.name} by Krint Tufwale. ${product.fit}. ${formatPrice(product.price)}. Colours: ${colours}. Sizes: ${sizes}. Designed in Lusaka, Zambia.`;
+    const colours = (product.colors || []).join(", ");
+    const sizes = (product.sizes || []).join(", ");
+    const price = displayPrice(product);
+    if (product.description) {
+        return `${product.name} by Krint Tufwale. ${product.description} ${price}. Colours: ${colours}. Sizes: ${sizes}. Designed in Lusaka, Zambia.`;
+    }
+    return `${product.name} by Krint Tufwale. ${product.fit}. ${price}. Colours: ${colours}. Sizes: ${sizes}. Designed in Lusaka, Zambia.`;
 }
 
 function productMetaDescription(product) {
-    const text = `${product.name} by Krint Tufwale. ${product.fit}. ${formatPrice(product.price)}. Designed in Lusaka, Zambia.`;
+    const text = `${product.name} by Krint Tufwale. ${product.fit}. ${displayPrice(product)}. Designed in Lusaka, Zambia.`;
     return text.length <= 160 ? text : `${text.slice(0, 157).trimEnd()}...`;
 }
 
@@ -441,6 +485,19 @@ function itemListNode(products, name) {
     };
 }
 
+function productImages(product) {
+    const images = [];
+    const push = (src) => {
+        if (!src) return;
+        const path = `/${String(src).replace(/^\.\//, "")}`;
+        if (!images.includes(path)) images.push(path);
+    };
+    push(product.image);
+    const galleries = product.colorImages || {};
+    Object.keys(galleries).forEach((color) => push(galleries[color]));
+    return images.length ? images : [`/${String(product.image || "").replace(/^\.\//, "")}`];
+}
+
 function productNode(product) {
     const url = abs(`/pieces/${product.id}.html`);
     return {
@@ -452,7 +509,7 @@ function productNode(product) {
         category: categoryLabel(product),
         color: product.colors,
         size: product.sizes,
-        image: abs(`/${product.image.replace(/^\.\//, "")}`),
+        image: productImages(product).map((src) => abs(src)),
         brand: { "@id": `${SITE}/#brand` },
         url,
         offers: {
@@ -673,7 +730,7 @@ function shopCard(product) {
                     <p>${esc(product.fit)}</p>
                 </div>
                 <div class="product-details-side">
-                    <span class="product-price">${esc(formatPrice(product.price))}</span>
+                    <span class="product-price">${esc(displayPrice(product))}</span>
                     <button type="button" class="add-to-cart" data-product-id="${esc(product.id)}" aria-label="Choose options for ${esc(product.name)}">Choose Options</button>
                 </div>
             </div>
@@ -694,7 +751,7 @@ function homeCard(product) {
                     <h3>${esc(product.name)}</h3>
                     <p>${esc(product.fit)}</p>
                 </div>
-                <span>${esc(formatPrice(product.price))}</span>
+                <span>${esc(displayPrice(product))}</span>
             </div>
             <a class="home-product-link" href="/pieces/${esc(product.id)}.html">View Piece <span aria-hidden="true">→</span></a>
         </article>`;
@@ -702,7 +759,7 @@ function homeCard(product) {
 
 function productIndexHtml(products) {
     const items = products.map((product) =>
-        `<li><a href="/pieces/${esc(product.id)}.html">${esc(product.name)}</a> — ${esc(formatPrice(product.price))}, ${esc(product.fit)}</li>`
+        `<li><a href="/pieces/${esc(product.id)}.html">${esc(product.name)}</a> — ${esc(displayPrice(product))}, ${esc(product.fit)}</li>`
     ).join("\n");
     return `<nav class="product-index" aria-label="All pieces">
         <h2>All pieces</h2>
@@ -848,7 +905,8 @@ ${headerHtml("shop.html")}
                     <span class="product-detail-tag" id="productCategory">${esc(categoryLabel(product))}</span>
                     <h1 id="productName">${esc(product.name)}</h1>
                     <p class="product-detail-fit" id="productFit">${esc(product.fit)}</p>
-                    <span class="product-detail-price" id="productPrice">${esc(formatPrice(product.price))}</span>
+                    <span class="product-detail-price" id="productPrice">${esc(displayPrice(product))}</span>
+                    <p class="product-detail-description" id="productDescription"${product.description ? "" : " hidden"}>${esc(product.description || "")}</p>
                     <p id="productFacts">Colours: ${esc(product.colors.join(", "))}. Sizes: ${esc(product.sizes.join(", "))}.</p>
                     <div class="product-variant-options" id="productVariants" aria-live="polite">
                         <fieldset class="variant-group" id="sizeVariantGroup">
@@ -884,6 +942,7 @@ ${headerHtml("shop.html")}
     <script src="/header.js"></script>
     <script src="/config.js"></script>
     <script src="/products.js"></script>
+    <script src="/catalog.js"></script>
     <script src="/cart.js"></script>
     <script src="/auth.js"></script>
     <script src="/script.js"></script>
@@ -1064,7 +1123,7 @@ ${body}
 function writeLlms(products) {
     const faqs = answeredFaqs(products);
     const productLines = products.map((product) =>
-        `- [${product.name}](${abs(`/pieces/${product.id}.html`)}): ${formatPrice(product.price)}. ${product.fit}. ${categoryLabel(product)}. Colours: ${product.colors.join(", ")}. Sizes: ${product.sizes.join(", ")}.`
+        `- [${product.name}](${abs(`/pieces/${product.id}.html`)}): ${displayPrice(product)}. ${product.fit}. ${categoryLabel(product)}. Colours: ${product.colors.join(", ")}. Sizes: ${product.sizes.join(", ")}.`
     );
     const faqLines = faqs.map((item) => `### ${item.question}\n\n${item.answer}`);
     const todoLines = config.placeholders.map((item) => `- ${item.title}: ${item.detail}`);
@@ -1203,7 +1262,7 @@ function validate(products) {
         const loc = abs(`/pieces/${product.id}.html`);
         if (!sitemap.includes(loc)) errors.push(`sitemap missing ${product.id}`);
         const page = fs.readFileSync(path.join(root, "pieces", `${product.id}.html`), "utf8");
-        if (!page.includes(formatPrice(product.price))) errors.push(`${product.id} page missing its price`);
+        if (!page.includes(displayPrice(product))) errors.push(`${product.id} page missing its price`);
         if (page.includes('id="productDetail" hidden') || page.includes("product-detail\" hidden")) {
             errors.push(`${product.id} detail is hidden from crawlers`);
         }
@@ -1219,8 +1278,8 @@ function validate(products) {
     }
 }
 
-function main() {
-    const products = loadProducts();
+async function main() {
+    const products = await loadProducts();
     updatePages(products);
     writeProducts(products);
     writeRobots();
@@ -1235,4 +1294,7 @@ function main() {
     }
 }
 
-main();
+main().catch((err) => {
+    console.error(err.message || err);
+    process.exit(1);
+});

@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- seo:head:start -->
-<title>Orders | Krint Tufwale</title>
-<meta name="description" content="Krint Tufwale seller orders. Not for public search.">
+<title>Seller | Krint Tufwale</title>
+<meta name="description" content="Krint Tufwale seller desk. Not for public search.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="author" content="Krint Tufwale">
 <meta name="theme-color" content="#20201e">
@@ -13,16 +13,16 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Krint Tufwale">
 <meta property="og:locale" content="en_ZM">
-<meta property="og:title" content="Orders | Krint Tufwale">
-<meta property="og:description" content="Krint Tufwale seller orders. Not for public search.">
+<meta property="og:title" content="Seller | Krint Tufwale">
+<meta property="og:description" content="Krint Tufwale seller desk. Not for public search.">
 <meta property="og:url" content="https://krinttufwale-001.web.app/admin.html">
 <meta property="og:image" content="https://krinttufwale-001.web.app/images/banner.jpg">
 <meta property="og:image:alt" content="Krint Tufwale — contemporary clothing designed in Lusaka, Zambia">
 <meta property="og:image:width" content="2100">
 <meta property="og:image:height" content="1500">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Orders | Krint Tufwale">
-<meta name="twitter:description" content="Krint Tufwale seller orders. Not for public search.">
+<meta name="twitter:title" content="Seller | Krint Tufwale">
+<meta name="twitter:description" content="Krint Tufwale seller desk. Not for public search.">
 <meta name="twitter:image" content="https://krinttufwale-001.web.app/images/banner.jpg">
 <link rel="icon" href="/images/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="/images/logo.png">
@@ -41,7 +41,7 @@
     <div class="admin-brand">
         <img src="images/logo.png" alt="Krint Tufwale logo">
         <span>Krint Tufwale</span>
-        <small>Orders</small>
+        <small>Seller</small>
     </div>
     <div class="admin-bar-actions" id="adminActions" hidden>
         <button type="button" class="admin-ghost-btn" id="adminRefresh">Refresh</button>
@@ -53,28 +53,152 @@
 
     <section class="admin-login" id="adminLogin">
         <h1>Seller sign-in</h1>
+        <p class="admin-login-note">Sign in with an account that has been granted admin. Any other account is sent back to the shop.</p>
         <p class="form-status" id="adminLoginStatus" role="alert" hidden></p>
-        <form id="adminLoginForm" novalidate>
+        <form id="adminAccountForm" novalidate>
             <div class="auth-field">
-                <label for="adminPassword">Password</label>
-                <input type="password" id="adminPassword" autocomplete="current-password" required>
+                <label for="adminEmail">Email</label>
+                <input type="email" id="adminEmail" name="email" autocomplete="username" required>
+            </div>
+            <div class="auth-field">
+                <label for="adminAccountPassword">Password</label>
+                <input type="password" id="adminAccountPassword" name="password" autocomplete="current-password" required>
             </div>
             <button type="submit" class="auth-submit">Sign in</button>
         </form>
+        <details class="admin-passphrase">
+            <summary>Use the seller passphrase</summary>
+            <form id="adminLoginForm" novalidate>
+                <div class="auth-field">
+                    <label for="adminPassword">Passphrase</label>
+                    <input type="password" id="adminPassword" autocomplete="current-password">
+                </div>
+                <button type="submit" class="auth-submit">Sign in with passphrase</button>
+            </form>
+        </details>
     </section>
 
-    <section class="admin-orders" id="adminOrders" hidden>
-        <div class="admin-toolbar">
-            <div class="admin-filters" id="adminFilters"></div>
-            <span class="admin-updated" id="adminUpdated"></span>
+    <section class="admin-desk" id="adminDesk" hidden>
+        <div class="admin-desk-nav" role="tablist">
+            <button type="button" id="deskProducts" role="tab" aria-selected="true" aria-controls="adminProducts">Products</button>
+            <button type="button" id="deskOrders" role="tab" aria-selected="false" aria-controls="adminOrders">Orders</button>
         </div>
-        <p class="form-status" id="adminStatus" role="alert" hidden></p>
-        <div class="admin-list" id="adminList"></div>
+
+        <section class="admin-products" id="adminProducts" role="tabpanel">
+            <p class="form-status" id="productStatus" role="alert" hidden></p>
+            <div class="admin-product-layout">
+                <div>
+                    <button type="button" class="admin-ghost-btn" id="productNew">Add product</button>
+                    <div class="admin-product-list" id="productList"></div>
+                </div>
+                <form class="admin-product-form" id="productForm" hidden novalidate>
+                    <h2 id="productFormTitle">New piece</h2>
+                    <p class="admin-form-error" id="productFormError" role="alert" hidden></p>
+                    <label>Name
+                        <input name="name" id="productName" required maxlength="80">
+                    </label>
+                    <label>Slug
+                        <input name="slug" id="productSlug" required maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*">
+                    </label>
+                    <label>Description
+                        <textarea name="description" id="productDescription" rows="4" maxlength="2000"></textarea>
+                    </label>
+                    <div class="admin-form-row">
+                        <label>Price (K)
+                            <input name="price" id="productPrice" type="number" min="0" step="1" required>
+                        </label>
+                        <label>Compare-at price (optional)
+                            <input name="compareAt" id="productCompare" type="number" min="0" step="1">
+                        </label>
+                    </div>
+                    <label class="admin-inline">
+                        <input type="checkbox" id="productPricePrefix" checked>
+                        Show the price as K200
+                    </label>
+                    <div class="admin-form-row">
+                        <label>Category
+                            <select name="category" id="productCategory">
+                                <option value="shirts">Shirts</option>
+                                <option value="trousers">Trousers</option>
+                                <option value="outerwear">Outerwear</option>
+                                <option value="knitwear">Knitwear</option>
+                                <option value="accessories">Accessories</option>
+                            </select>
+                        </label>
+                        <label>Collection
+                            <input name="collection" id="productCollection" maxlength="40" placeholder="Everyday, Tailored…">
+                        </label>
+                    </div>
+                    <div class="admin-form-row">
+                        <label>Fit line
+                            <input name="fit" id="productFit" maxlength="80">
+                        </label>
+                        <label>Badge
+                            <input name="badge" id="productBadge" maxlength="24" placeholder="Promotion">
+                        </label>
+                    </div>
+                    <fieldset>
+                        <legend>Sizes</legend>
+                        <div class="admin-checks" id="productSizes"></div>
+                    </fieldset>
+                    <div class="admin-form-row">
+                        <label>Stock count
+                            <input name="stock" id="productStock" type="number" min="0" step="1">
+                        </label>
+                        <label>Availability
+                            <select id="productAvailability">
+                                <option value="unknown">Unknown</option>
+                                <option value="in_stock">In stock</option>
+                                <option value="out_of_stock">Sold out</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="admin-inline">
+                        <input type="checkbox" id="productStockUnknown" checked>
+                        Stock count unknown
+                    </label>
+                    <label>Sort order
+                        <input name="order" id="productOrder" type="number" min="0" max="9999" step="1" value="10">
+                    </label>
+                    <label>Main image
+                        <input type="hidden" id="productImage">
+                    </label>
+                    <div class="admin-thumbs" id="productMainPreview"></div>
+                    <label>Upload main image
+                        <input type="file" id="productMainFile" accept="image/jpeg,image/png,image/webp">
+                    </label>
+                    <fieldset>
+                        <legend>Colours</legend>
+                        <div id="productVariants"></div>
+                        <button type="button" class="admin-text-btn" id="productAddColor">Add colour</button>
+                    </fieldset>
+                    <div class="admin-checks">
+                        <label class="admin-inline"><input type="checkbox" id="productFeatured"> Featured</label>
+                        <label class="admin-inline"><input type="checkbox" id="productPublished"> Published</label>
+                    </div>
+                    <div class="admin-form-actions">
+                        <button type="submit" class="admin-save">Save</button>
+                        <button type="button" class="admin-ghost-btn" id="productArchive" hidden>Archive</button>
+                        <button type="button" class="admin-text-btn" id="productCancel">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="admin-orders" id="adminOrders" role="tabpanel" hidden>
+            <div class="admin-toolbar">
+                <div class="admin-filters" id="adminFilters"></div>
+                <span class="admin-updated" id="adminUpdated"></span>
+            </div>
+            <p class="form-status" id="adminStatus" role="alert" hidden></p>
+            <div class="admin-list" id="adminList"></div>
+        </section>
     </section>
 
 </main>
 
 <script src="config.js"></script>
 <script src="admin.js"></script>
+<script src="admin-products.js"></script>
 </body>
 </html>

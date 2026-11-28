@@ -34,6 +34,10 @@ router.use('/admin', (req, res, next) => {
     next();
 });
 
+router.get('/admin/session', requireAdmin, (req, res) => {
+    res.json({ ok: true, email: req.admin && req.admin.email ? req.admin.email : '' });
+});
+
 router.post('/admin/login', adminLoginLimiter, (req, res) => {
     if (!process.env.ADMIN_PASSWORD) {
         return res.status(404).json({ error: 'Not found.' });   // stays off until configured

@@ -51,8 +51,37 @@ function navigateTo(url) {
 
 function assetUrl(path) {
     if (!path) return "";
-    if (/^(?:https?:)?\/\//.test(path) || path.charAt(0) === "/") return path;
+    if (/^(?:https?:)?\/\//.test(path)) return path;
+    if (path.charAt(0) === "/") {
+        if (path.indexOf("/api/") === 0 && typeof API_BASE === "string") {
+            return API_BASE.replace(/\/api$/, "") + path;
+        }
+        return path;
+    }
     return `/${path.replace(/^\.\//, "")}`;
+}
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
+    })[character]);
+}
+
+function catalogue() {
+    return (typeof window !== "undefined" && window.KT_PRODUCTS) || [];
+}
+
+function productImageFor(product, color) {
+    if (product && color && product.colorImages && product.colorImages[color]) {
+        return product.colorImages[color];
+    }
+    return product ? product.image : "";
+}
+
+function swatchFor(product, color) {
+    const known = { Black: "#171717", Cream: "#e8dfcf", Brown: "#79543a", Grey: "#858585", Green: "#536b4d" };
+    if (product && product.swatches && product.swatches[color]) return product.swatches[color];
+    return known[color] || "#ccc";
 }
 
 function productPageHref(id) {
@@ -129,22 +158,25 @@ if (campaign) {
    buttons created here are picked up by section 5.
    ========================================================= */
 
-/* SHOP GRID (shop.html) — rendered from products.js so the
-   catalog file stays the single source of truth */
-const shopGrid = document.getElementById("shopGrid");
+/* SHOP GRID — products.js, then the live catalogue when the API answers. */
+function renderShopGrid() {
+    const shopGrid = document.getElementById("shopGrid");
+    if (!shopGrid) return;
+    if (!catalogue().length) {
+        shopGrid.innerHTML = "";
+        return;
+    }
 
-if (shopGrid && typeof KT_PRODUCTS !== "undefined") {
-
-    shopGrid.innerHTML = KT_PRODUCTS
-        .slice() // keep the canonical array untouched
+    shopGrid.innerHTML = catalogue()
+        .slice()
         .sort((a, b) => a.order - b.order)
         .map(product => `
             <article
                 class="product-card"
-                data-category="${product.category}"
-                data-price="${product.price}"
-                data-order="${product.order}"
-                data-product-id="${product.id}"
+                data-category="${escapeHtml(product.category)}"
+                data-price="${Number(product.price)}"
+                data-order="${Number(product.order) || 0}"
+                data-product-id="${escapeHtml(product.id)}"
             >
 
                 <a
@@ -156,11 +188,11 @@ if (shopGrid && typeof KT_PRODUCTS !== "undefined") {
 
                         <img
                             src="${assetUrl(product.image)}"
-                            alt="${product.name}"
+                            alt="${escapeHtml(product.name)}"
                             loading="lazy"
                         >
 
-                        ${product.badge ? `<span class="product-badge">${product.badge}</span>` : ""}
+                        ${product.badge ? `<span class="product-badge">${escapeHtml(product.badge)}</span>` : ""}
 
                         <span class="quick-view">
                             View Piece
@@ -177,11 +209,11 @@ if (shopGrid && typeof KT_PRODUCTS !== "undefined") {
                     <div>
 
                         <h2>
-                            ${product.name}
+                            ${escapeHtml(product.name)}
                         </h2>
 
                         <p>
-                            ${product.fit}
+                            ${escapeHtml(product.fit)}
                         </p>
 
                     </div>
@@ -190,15 +222,15 @@ if (shopGrid && typeof KT_PRODUCTS !== "undefined") {
                     <div class="product-details-side">
 
                         <span class="product-price">
-                            ${formatZMW(product.price)}
+                            ${escapeHtml(formatProductPrice(product))}
                         </span>
 
 
                         <button
                             type="button"
                             class="add-to-cart"
-                            data-product-id="${product.id}"
-                            aria-label="Add ${product.name} to cart"
+                            data-product-id="${escapeHtml(product.id)}"
+                            aria-label="Add ${escapeHtml(product.name)} to cart"
                         >
                             Choose Options
                         </button>
@@ -213,29 +245,33 @@ if (shopGrid && typeof KT_PRODUCTS !== "undefined") {
 }
 
 
-/* HOME FEATURED PRODUCTS — uses the canonical catalogue.
-   Cards link to the existing product detail page; no cart or
-   authentication behaviour is changed here. */
-const homeFeaturedGrid = document.getElementById("homeFeaturedGrid");
+/* HOME FEATURED — featured pieces first, then the rest, four cards.
+   With no featured flags set, this is still the first four by order. */
+function renderHomeFeatured() {
+    const homeFeaturedGrid = document.getElementById("homeFeaturedGrid");
+    if (!homeFeaturedGrid) return;
+    if (!catalogue().length) {
+        homeFeaturedGrid.innerHTML = "";
+        return;
+    }
 
-if (homeFeaturedGrid && typeof KT_PRODUCTS !== "undefined") {
-    const featuredProducts = KT_PRODUCTS
-        .slice()
-        .sort((a, b) => a.order - b.order)
-        .slice(0, 4);
+    const ordered = catalogue().slice().sort((a, b) => a.order - b.order);
+    const featuredProducts = ordered.filter((product) => product.featured).concat(
+        ordered.filter((product) => !product.featured)
+    ).slice(0, 4);
 
     homeFeaturedGrid.innerHTML = featuredProducts.map(product => `
         <article class="home-product-card">
-            <a class="home-product-image" href="${productPageHref(product.id)}" aria-label="View ${product.name}">
-                <img src="${assetUrl(product.image)}" alt="${product.name}" loading="lazy">
-                ${product.badge ? `<span class="home-product-badge">${product.badge}</span>` : ""}
+            <a class="home-product-image" href="${productPageHref(product.id)}" aria-label="View ${escapeHtml(product.name)}">
+                <img src="${assetUrl(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy">
+                ${product.badge ? `<span class="home-product-badge">${escapeHtml(product.badge)}</span>` : ""}
             </a>
             <div class="home-product-info">
                 <div>
-                    <h3>${product.name}</h3>
-                    <p>${product.fit}</p>
+                    <h3>${escapeHtml(product.name)}</h3>
+                    <p>${escapeHtml(product.fit)}</p>
                 </div>
-                <span>${formatZMW(product.price)}</span>
+                <span>${escapeHtml(formatProductPrice(product))}</span>
             </div>
             <a class="home-product-link" href="${productPageHref(product.id)}">
                 View Piece <span aria-hidden="true">→</span>
@@ -244,127 +280,151 @@ if (homeFeaturedGrid && typeof KT_PRODUCTS !== "undefined") {
     `).join("");
 }
 
-/* PRODUCT DETAIL (product.html) — reads ?id= and renders
-   that piece from products.js */
-const productDetail = document.getElementById("productDetail");
+/* PRODUCT DETAIL — colour buttons swap the photograph and the
+   chosen colour is stored on the add-to-cart button for the bag. */
+const detailState = { size: null, color: null, product: null };
 
-if (productDetail && typeof KT_PRODUCTS !== "undefined") {
+function updateVariantHint() {
+    const product = detailState.product;
+    const detailButton = document.getElementById("detailAddToCart");
+    const variantHint = document.getElementById("variantSelectionHint");
+    const sizeLabel = document.getElementById("selectedSizeLabel");
+    const colorLabel = document.getElementById("selectedColorLabel");
+    if (!product || !detailButton || !variantHint) return;
+
+    const soldOut = product.availability === "out_of_stock";
+    const complete = Boolean(detailState.size && detailState.color);
+    if (sizeLabel) sizeLabel.textContent = detailState.size ? "— " + detailState.size : "";
+    if (colorLabel) colorLabel.textContent = detailState.color ? "— " + detailState.color : "";
+    variantHint.textContent = soldOut
+        ? "This piece is sold out."
+        : (complete ? detailState.size + " · " + detailState.color + " selected." : "Choose your size and colour to continue.");
+    detailButton.disabled = soldOut || !complete;
+    detailButton.dataset.variantSize = detailState.size || "";
+    detailButton.dataset.variantColor = detailState.color || "";
+    detailButton.dataset.productId = product.id;
+}
+
+function renderProductDetail() {
+    const productDetail = document.getElementById("productDetail");
+    if (!productDetail || typeof getProductById !== "function") return;
 
     const productId = pageProductId();
-
     const product = getProductById(productId);
     const notFound = document.getElementById("productNotFound");
 
-    if (product) {
-
-        document.title = `${product.name} | Krint Tufwale`;
-
-        document.getElementById("breadcrumbName").textContent =
-            product.name;
-
-        const productImage = document.getElementById("productImage");
-        productImage.src = assetUrl(product.image);
-        productImage.alt = product.name;
-
-        const categoryLabels = {
-            shirts: "Shirts",
-            trousers: "Trousers",
-            outerwear: "Outerwear",
-            knitwear: "Knitwear",
-            accessories: "Accessories",
-        };
-        document.getElementById("productCategory").textContent =
-            categoryLabels[product.category] || product.category;
-
-        document.getElementById("productName").textContent =
-            product.name;
-
-        document.getElementById("productFit").textContent =
-            product.fit;
-
-        document.getElementById("productPrice").textContent =
-            formatZMW(product.price);
-
-        const sizeOptions = document.getElementById("productSizes");
-        const colorOptions = document.getElementById("productColors");
-        const sizeGroup = document.getElementById("sizeVariantGroup");
-        const colorGroup = document.getElementById("colorVariantGroup");
-        const sizeLabel = document.getElementById("selectedSizeLabel");
-        const colorLabel = document.getElementById("selectedColorLabel");
-        const variantHint = document.getElementById("variantSelectionHint");
-        const detailButton = document.getElementById("detailAddToCart");
-        let selectedSize = null;
-        let selectedColor = null;
-
-        sizeOptions.innerHTML = (product.sizes || []).map((size) =>
-            '<button type="button" class="variant-size-btn" data-size="' + size + '" aria-pressed="false">' + size + '</button>'
-        ).join("");
-
-        const swatches = { Black: "#171717", Cream: "#e8dfcf", Brown: "#79543a", Grey: "#858585", Green: "#536b4d" };
-        colorOptions.innerHTML = (product.colors || []).map((color) =>
-            '<button type="button" class="variant-color-btn" data-color="' + color + '" aria-label="' + color + '" aria-pressed="false" title="' + color + '"><span style="--swatch-color:' + (swatches[color] || "#ccc") + '"></span><small>' + color + '</small></button>'
-        ).join("");
-
-        if (product.sizes && product.sizes.length === 1 && product.sizes[0] === "One Size") {
-            selectedSize = "One Size";
-            sizeLabel.textContent = "— One Size";
-            sizeOptions.querySelector("button").setAttribute("aria-pressed", "true");
-        }
-
-        sizeOptions.addEventListener("click", (event) => {
-            const choice = event.target.closest("[data-size]");
-            if (!choice) return;
-            selectedSize = choice.dataset.size;
-            sizeOptions.querySelectorAll("[data-size]").forEach((button) => button.setAttribute("aria-pressed", String(button === choice)));
-            sizeLabel.textContent = "— " + selectedSize;
-            updateVariantHint();
-        });
-
-        colorOptions.addEventListener("click", (event) => {
-            const choice = event.target.closest("[data-color]");
-            if (!choice) return;
-            selectedColor = choice.dataset.color;
-            colorOptions.querySelectorAll("[data-color]").forEach((button) => button.setAttribute("aria-pressed", String(button === choice)));
-            colorLabel.textContent = "— " + selectedColor;
-            updateVariantHint();
-        });
-
-        function updateVariantHint() {
-            const complete = Boolean(selectedSize && selectedColor);
-            variantHint.textContent = complete ? selectedSize + " · " + selectedColor + " selected." : "Choose your size and colour to continue.";
-            detailButton.disabled = !complete;
-            detailButton.dataset.variantSize = selectedSize || "";
-            detailButton.dataset.variantColor = selectedColor || "";
-        }
-
-        sizeGroup.hidden = !product.sizes || !product.sizes.length;
-        colorGroup.hidden = !product.colors || !product.colors.length;
-        detailButton.dataset.productId = product.id;
-        updateVariantHint();
-        productDetail.hidden = false;
-
-    } else if (notFound && productId) {
-
-        notFound.hidden = false;
+    if (!product) {
+        productDetail.hidden = true;
+        detailState.product = null;
+        if (notFound && productId) notFound.hidden = false;
+        return;
     }
 
+    if (notFound) notFound.hidden = true;
+    detailState.product = product;
+    detailState.size = null;
+    detailState.color = null;
 
-    /* Quantity selector — the − / + buttons step the input
-       between 1 and 10 */
-    const qtyInput = document.getElementById("productQty");
+    document.title = `${product.name} | Krint Tufwale`;
+    const breadcrumb = document.getElementById("breadcrumbName");
+    if (breadcrumb) breadcrumb.textContent = product.name;
 
-    document.querySelectorAll(".qty-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-            if (!qtyInput) return;
+    const productImage = document.getElementById("productImage");
+    if (productImage) {
+        productImage.src = assetUrl(product.image);
+        productImage.alt = product.name;
+    }
 
-            const step = Number(btn.dataset.step);
-            const current = parseInt(qtyInput.value, 10) || 1;
-            const next = Math.min(10, Math.max(1, current + step));
+    const categoryLabels = {
+        shirts: "Shirts",
+        trousers: "Trousers",
+        outerwear: "Outerwear",
+        knitwear: "Knitwear",
+        accessories: "Accessories",
+    };
+    const categoryEl = document.getElementById("productCategory");
+    if (categoryEl) categoryEl.textContent = categoryLabels[product.category] || product.category;
+    const nameEl = document.getElementById("productName");
+    if (nameEl) nameEl.textContent = product.name;
+    const fitEl = document.getElementById("productFit");
+    if (fitEl) fitEl.textContent = product.fit || "";
+    const priceEl = document.getElementById("productPrice");
+    if (priceEl) priceEl.textContent = formatProductPrice(product);
 
-            qtyInput.value = next;
-        });
+    const descriptionEl = document.getElementById("productDescription");
+    if (descriptionEl) {
+        descriptionEl.textContent = product.description || "";
+        descriptionEl.hidden = !product.description;
+    }
+
+    const sizeOptions = document.getElementById("productSizes");
+    const colorOptions = document.getElementById("productColors");
+    const sizeGroup = document.getElementById("sizeVariantGroup");
+    const colorGroup = document.getElementById("colorVariantGroup");
+
+    if (sizeOptions) {
+        sizeOptions.innerHTML = (product.sizes || []).map((size) =>
+            '<button type="button" class="variant-size-btn" data-size="' + escapeHtml(size) + '" aria-pressed="false">' + escapeHtml(size) + '</button>'
+        ).join("");
+    }
+
+    if (colorOptions) {
+        colorOptions.innerHTML = (product.colors || []).map((color) =>
+            '<button type="button" class="variant-color-btn" data-color="' + escapeHtml(color) + '" aria-label="' + escapeHtml(color) + '" aria-pressed="false" title="' + escapeHtml(color) + '"><span style="--swatch-color:' + escapeHtml(swatchFor(product, color)) + '"></span><small>' + escapeHtml(color) + '</small></button>'
+        ).join("");
+    }
+
+    if (product.sizes && product.sizes.length === 1 && product.sizes[0] === "One Size") {
+        detailState.size = "One Size";
+        const only = sizeOptions && sizeOptions.querySelector("button");
+        if (only) only.setAttribute("aria-pressed", "true");
+    }
+
+    if (sizeGroup) sizeGroup.hidden = !product.sizes || !product.sizes.length;
+    if (colorGroup) colorGroup.hidden = !product.colors || !product.colors.length;
+    updateVariantHint();
+    productDetail.hidden = false;
+}
+
+function bindProductDetail() {
+    const productDetail = document.getElementById("productDetail");
+    if (!productDetail || productDetail.dataset.bound === "1") return;
+    productDetail.dataset.bound = "1";
+
+    productDetail.addEventListener("click", (event) => {
+        const sizeChoice = event.target.closest("[data-size]");
+        const colorChoice = event.target.closest("[data-color]");
+        if (sizeChoice) {
+            detailState.size = sizeChoice.dataset.size;
+            productDetail.querySelectorAll("[data-size]").forEach((button) => {
+                button.setAttribute("aria-pressed", String(button === sizeChoice));
+            });
+            updateVariantHint();
+        }
+        if (colorChoice && detailState.product) {
+            detailState.color = colorChoice.dataset.color;
+            productDetail.querySelectorAll("[data-color]").forEach((button) => {
+                button.setAttribute("aria-pressed", String(button === colorChoice));
+            });
+            const productImage = document.getElementById("productImage");
+            const next = productImageFor(detailState.product, detailState.color);
+            if (productImage && next) {
+                productImage.src = assetUrl(next);
+                productImage.alt = detailState.product.name + " in " + detailState.color;
+            }
+            updateVariantHint();
+        }
     });
 
+    const qtyInput = document.getElementById("productQty");
+    document.querySelectorAll("#productDetail .qty-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            if (!qtyInput) return;
+            const step = Number(btn.dataset.step);
+            const current = parseInt(qtyInput.value, 10) || 1;
+            qtyInput.value = Math.min(10, Math.max(1, current + step));
+        });
+    });
     if (qtyInput) {
         qtyInput.addEventListener("change", () => {
             const current = parseInt(qtyInput.value, 10) || 1;
@@ -412,8 +472,8 @@ function renderCartPage() {
                 href="${productPageHref(product.id)}"
             >
                 <img
-                    src="${assetUrl(product.image)}"
-                    alt="${product.name}"
+                    src="${assetUrl(productImageFor(product, color))}"
+                    alt="${escapeHtml(product.name)}"
                 >
             </a>
 
@@ -427,7 +487,7 @@ function renderCartPage() {
                 </h3>
 
                 <p>
-                    ${product.fit} — ${formatZMW(product.price)}<br><span class="cart-variant-details">${size ? "Size: " + escapeCartText(size) : "Size not selected"} · ${color ? "Colour: " + escapeCartText(color) : "Colour not selected"}</span>
+                    ${escapeCartText(product.fit)} — ${escapeCartText(formatProductPrice(product))}<br><span class="cart-variant-details">${size ? "Size: " + escapeCartText(size) : "Size not selected"} · ${color ? "Colour: " + escapeCartText(color) : "Colour not selected"}</span>
                 </p>
 
 
@@ -472,7 +532,7 @@ function renderCartPage() {
             <div class="cart-line-side">
 
                 <span class="cart-line-total">
-                    ${formatZMW(lineTotal)}
+                    ${escapeCartText(formatProductPrice(product, lineTotal))}
                 </span>
 
 
@@ -986,7 +1046,6 @@ if (contactForm && statusDiv) {
 ========================================================= */
 
 const filterButtons = document.querySelectorAll(".filter-btn");
-const productCards = document.querySelectorAll(".product-card");
 const productCount = document.getElementById("productCount");
 
 
@@ -1012,7 +1071,7 @@ filterButtons.forEach(button => {
         let visibleProducts = 0;
 
 
-        productCards.forEach(card => {
+        document.querySelectorAll("#shopGrid .product-card").forEach(card => {
 
             const category = card.dataset.category;
 
@@ -1127,9 +1186,10 @@ if (sortSelect && productsGrid) {
 
 }
 
-document.querySelectorAll('.add-to-cart').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-        e.preventDefault();
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.add-to-cart');
+    if (!btn) return;
+    e.preventDefault();
 
         const productId = btn.dataset.productId;
 
@@ -1147,7 +1207,11 @@ document.querySelectorAll('.add-to-cart').forEach(btn => {
             ? parseInt(qtyInput.value, 10) || 1
             : 1;
 
-        Cart.addToCart(productId, qty);
+        const added = Cart.addToCart(productId, qty, {
+            size: btn.dataset.variantSize || null,
+            color: btn.dataset.variantColor || null,
+        });
+        if (!added) return;
 
         // Visual feedback
         const original = btn.textContent;
@@ -1157,5 +1221,41 @@ document.querySelectorAll('.add-to-cart').forEach(btn => {
             btn.textContent = original;
             btn.classList.remove('added');
         }, 2000);
-    });
 });
+
+function renderCollectionSlots() {
+    document.querySelectorAll("[data-collection-product]").forEach((card) => {
+        const product = typeof getProductById === "function"
+            ? getProductById(card.getAttribute("data-collection-product"))
+            : null;
+        if (!product) return;
+        const image = card.querySelector("img");
+        if (image) {
+            image.src = assetUrl(product.image);
+            image.alt = product.name;
+        }
+        const title = card.querySelector("h3");
+        if (title) title.textContent = product.name;
+        const price = card.querySelector(".collection-product-info p");
+        if (price) price.textContent = formatProductPrice(product);
+        const link = card.querySelector("a.collection-shop-link");
+        if (link) link.href = productPageHref(product.id);
+        const mediaLink = card.querySelector("a.collection-media-link");
+        if (mediaLink) mediaLink.href = productPageHref(product.id);
+    });
+}
+
+function ktRenderStorefront() {
+    renderShopGrid();
+    renderHomeFeatured();
+    bindProductDetail();
+    renderProductDetail();
+    renderCollectionSlots();
+    if (typeof renderCartPage === "function" && document.getElementById("cartItems")) {
+        renderCartPage();
+    }
+}
+
+window.ktRenderStorefront = ktRenderStorefront;
+ktRenderStorefront();
+document.dispatchEvent(new Event("kt-storefront-ready"));

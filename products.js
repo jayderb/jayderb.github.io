@@ -6,11 +6,13 @@
    (line items + totals) all read from this one list, so names,
    prices and images only ever need to be updated here.
 
-   NOTE FOR THE FUTURE: the backend keeps its own copy of the
-   prices (src/products-catalog.js) so order totals can be
-   verified server-side. If you change a price here, update it
-   there too, then run `npm run seo` so the product pages,
-   sitemap and llms.txt stay in step.
+   NOTE FOR THE FUTURE: the shop reads this list first, then
+   replaces it with GET /api/products when the API is up. The
+   API's SQLite catalogue is what the seller desk edits. This
+   file is the static fallback (and the input to `npm run seo`).
+   src/products-catalog.js must keep the same ids and prices.
+   After a price or product change here, update that file too,
+   then run `npm run seo`.
    ============================================================ */
 
 const KT_PRODUCTS = [
@@ -110,21 +112,70 @@ const KT_PRODUCTS = [
         badge: null,
         order: 8,
     },
+    // TODO: material is unknown — do not describe this piece as leather.
+    // TODO: sizes are the catalogue default (S–XL); measurements are not confirmed.
+    // TODO: stock is unknown. It is listed for sale with no inventory count.
+    {
+        id: "cropped-jacket",
+        sizes: ["S", "M", "L", "XL"],
+        colors: ["Coral", "Onyx", "Lime", "Sage", "Khaki"],
+        swatches: {
+            Coral: "#e07d84",
+            Onyx: "#1a1a1a",
+            Lime: "#8d8644",
+            Sage: "#b7c4c0",
+            Khaki: "#6b5e46",
+        },
+        colorImages: {
+            Coral: "images/products/cropped-jacket/coral.webp",
+            Onyx: "images/products/cropped-jacket/onyx.webp",
+            Lime: "images/products/cropped-jacket/lime.webp",
+            Sage: "images/products/cropped-jacket/sage.webp",
+            Khaki: "images/products/cropped-jacket/khaki.webp",
+        },
+        name: "The Cropped Jacket",
+        description: "Ladies' cropped jacket with a stand collar, snap-button collar, two welt chest pockets, long sleeves and a black inner zip placket.",
+        category: "outerwear",
+        collection: "",
+        price: 200,
+        pricePrefix: "K",
+        image: "images/products/cropped-jacket/hero.webp",
+        fit: "Cropped",
+        badge: "Promotion",
+        availability: "unknown",
+        stock: null,
+        featured: false,
+        order: 9,
+    },
 ];
 
 
-/* Look up a single product by its id (returns undefined if unknown) */
+/* Look up a single product by its id (returns undefined if unknown).
+   Reads window.KT_PRODUCTS so a live catalogue can replace the static list. */
 
 function getProductById(id) {
-    return KT_PRODUCTS.find((product) => product.id === id);
+    const list = (typeof window !== "undefined" && window.KT_PRODUCTS) || KT_PRODUCTS;
+    return list.find((product) => product.id === id);
 }
 
 
 /* Money helper — every price on the site renders through this.
-   Prices are plain numbers (ZMW), formatted with thousands separators. */
+   Prices are plain numbers (ZMW), formatted with thousands separators.
+   A piece can set pricePrefix "K" to show K200 instead of ZMW 200. */
 
 function formatZMW(amount) {
     return `ZMW ${Number(amount).toLocaleString("en-US")}`;
+}
+
+function formatProductPrice(product, amount) {
+    const value = amount == null ? product.price : amount;
+    if (product && product.pricePrefix === "K") {
+        return `K${Number(value).toLocaleString("en-US")}`;
+    }
+    if (product && product.priceLabel && Number(value) === Number(product.price)) {
+        return product.priceLabel;
+    }
+    return formatZMW(value);
 }
 
 /* Exposed on window so the catalog is inspectable in devtools

@@ -78,10 +78,19 @@ function validateSignup(body) {
 
         const passwordError = checkPasswordRules(password, { name, email });
     if (passwordError) errors.password = passwordError;
+
+    return { errors, data: { name, email, phone, password } };
 }
 
 function publicUser(row) {
-    return { id: row.id, name: row.name, email: row.email, phone: row.phone || '' };
+    const email = row.email || '';
+    return {
+        id: row.id,
+        name: row.name,
+        email,
+        phone: row.phone || '',
+        isAdmin: Boolean(row.is_admin),
+    };
 }
 
 router.post('/auth/signup', signupLimiter, async (req, res) => {

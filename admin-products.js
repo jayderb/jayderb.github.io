@@ -1,0 +1,360 @@
+/* ============================================================
+   KRINT TUFWALE — seller product desk
+   List, create, edit, archive. Images upload before save.
+   ============================================================ */
+(() => {
+    const $ = (id) => document.getElementById(id);
+    const SIZE_CHOICES = ['S', 'M', 'L', 'XL', 'One Size'];
+    let products = [];
+    let editingId = null;
+    let slugTouched = false;
+    let variants = [];
+
+    function esc(value) {
+        return window.KTAdmin.esc(value);
+    }
+
+    function setAlert(message) {
+        const el = $('productStatus');
+        el.textContent = message || '';
+        el.hidden = !message;
+    }
+
+    function setFormError(message, details) {
+        const el = $('productFormError');
+        const parts = details ? Object.values(details) : [];
+        el.textContent = parts.length ? parts.join(' ') : (message || '');
+        el.hidden = !el.textContent;
+    }
+
+    function slugify(name) {
+        return String(name || '')
+            .toLowerCase()
+            .replace(/['’]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '')
+            .slice(0, 80);
+    }
+
+    function mediaUrl(url) {
+        if (!url) return '';
+        if (/^https?:\/\//.test(url)) return url;
+        if (url.charAt(0) === '/' && typeof API_BASE === 'string') {
+            return API_BASE.replace(/\/api$/, '') + url;
+        }
+        return url.charAt(0) === '/' ? url : `/${url}`;
+    }
+
+    function emptyVariant() {
+        return { name: '', hex: '#cccccc', images: [] };
+    }
+
+    function renderList() {
+        const list = $('productList');
+        const shown = products.filter((product) => !product.archived);
+        list.innerHTML = shown.length
+            ? shown.map((product) => `
+                <button type="button" class="admin-product-row" data-id="${esc(product.id)}">
+                    <strong>${esc(product.name)}</strong>
+                    <small>${esc(product.published ? 'Published' : 'Draft')} · ${esc(product.pricePrefix === 'K' ? `K${Number(product.price).toLocaleString('en-US')}` : window.KTAdmin.formatZMW(product.price))}${product.featured ? ' · Featured' : ''}</small>
+                </button>`).join('')
+            : '<p class="admin-empty">No pieces yet.</p>';
+    }
+
+    function renderSizes(selected) {
+        const chosen = new Set(selected || []);
+        const extras = (selected || []).filter((size) => !SIZE_CHOICES.includes(size));
+        const all = SIZE_CHOICES.concat(extras);
+        $('productSizes').innerHTML = all.map((size) => `
+            <label class="admin-inline">
+                <input type="checkbox" value="${esc(size)}"${chosen.has(size) ? ' checked' : ''}>
+                ${esc(size)}
+            </label>`).join('') + `
+            <label>Add a size
+                <input type="text" id="productSizeCustom" maxlength="20" placeholder="XXL">
+            </label>`;
+        const custom = $('productSizeCustom');
+        custom.addEventListener('change', () => {
+            const value = custom.value.trim();
+            if (!value) return;
+            const current = selectedSizes();
+            if (!current.includes(value)) current.push(value);
+            renderSizes(current);
+        });
+    }
+
+    function selectedSizes() {
+        return [...$('productSizes').querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
+    }
+
+    function renderVariants() {
+        $('productVariants').innerHTML = variants.map((variant, index) => `
+            <div class="admin-variant" data-index="${index}">
+                <div class="admin-form-row">
+                    <label>Colour name
+                        <input data-field="name" value="${esc(variant.name)}" maxlength="40">
+                    </label>
+                    <label>Chip
+                        <input data-field="hex" type="color" value="${esc(/^#[0-9a-fA-F]{6}$/.test(variant.hex) ? variant.hex : '#cccccc')}">
+                    </label>
+                </div>
+                <div class="admin-thumbs">
+                    ${(variant.images || []).map((image, imageIndex) => `
+                        <div class="admin-thumb">
+                            <img src="${esc(mediaUrl(image))}" alt="">
+                            <span>
+                                <button type="button" data-move="-1" data-image="${imageIndex}"${imageIndex === 0 ? ' disabled' : ''}>Up</button>
+                                <button type="button" data-move="1" data-image="${imageIndex}"${imageIndex === variant.images.length - 1 ? ' disabled' : ''}>Down</button>
+                                <button type="button" data-remove-image="${imageIndex}">Remove</button>
+                            </span>
+                        </div>`).join('')}
+                </div>
+                <label>Add image
+                    <input type="file" data-upload accept="image/jpeg,image/png,image/webp">
+                </label>
+                <button type="button" class="admin-text-btn" data-remove-color>Remove colour</button>
+            </div>`).join('');
+    }
+
+    function readVariantFields() {
+        $('productVariants').querySelectorAll('.admin-variant').forEach((row) => {
+            const index = Number(row.dataset.index);
+            if (!variants[index]) return;
+            variants[index].name = row.querySelector('[data-field="name"]').value;
+            variants[index].hex = row.querySelector('[data-field="hex"]').value;
+        });
+    }
+
+    function showMainPreview() {
+        const url = $('productImage').value;
+        $('productMainPreview').innerHTML = url
+            ? `<div class="admin-thumb"><img src="${esc(mediaUrl(url))}" alt=""></div>`
+            : '';
+    }
+
+    function openForm(product) {
+        editingId = product ? product.id : null;
+        slugTouched = Boolean(product);
+        $('productForm').hidden = false;
+        $('productFormTitle').textContent = product ? 'Edit piece' : 'New piece';
+        $('productArchive').hidden = !product;
+        setFormError('');
+        $('productName').value = product ? product.name : '';
+        $('productSlug').value = product ? product.id : '';
+        $('productDescription').value = product ? (product.description || '') : '';
+        $('productPrice').value = product ? product.price : '';
+        $('productCompare').value = product && product.compareAt != null ? product.compareAt : '';
+        $('productPricePrefix').checked = product ? product.pricePrefix === 'K' : true;
+        $('productCategory').value = product && product.category ? product.category : 'outerwear';
+        $('productCollection').value = product ? (product.collection || '') : '';
+        $('productFit').value = product ? (product.fit || '') : '';
+        $('productBadge').value = product && product.badge ? product.badge : '';
+        $('productAvailability').value = product && product.availability ? product.availability : 'unknown';
+        $('productStockUnknown').checked = !product || product.stock == null;
+        $('productStock').value = product && product.stock != null ? product.stock : '';
+        $('productStock').disabled = $('productStockUnknown').checked;
+        $('productOrder').value = product ? product.order : (products.length + 1);
+        $('productImage').value = product ? (product.image || '') : '';
+        $('productFeatured').checked = Boolean(product && product.featured);
+        $('productPublished').checked = Boolean(product && product.published);
+        renderSizes(product ? product.sizes : ['S', 'M', 'L', 'XL']);
+        variants = product && product.variants && product.variants.length
+            ? product.variants.map((variant) => ({
+                name: variant.name,
+                hex: variant.hex || '#cccccc',
+                images: (variant.images || []).slice(),
+            }))
+            : [emptyVariant()];
+        renderVariants();
+        showMainPreview();
+    }
+
+    async function uploadFile(file) {
+        const body = new FormData();
+        body.append('image', file);
+        const token = sessionStorage.getItem('kt_admin_token') || sessionStorage.getItem('kt_token') || '';
+        const res = await fetch(`${API_BASE}/admin/uploads`, {
+            method: 'POST',
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            body,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not upload that image.');
+        return data.url;
+    }
+
+    async function load() {
+        const data = await window.KTAdmin.api('/admin/products');
+        products = data.products || [];
+        renderList();
+        setAlert('');
+    }
+
+    $('productNew').addEventListener('click', () => openForm(null));
+    $('productCancel').addEventListener('click', () => {
+        $('productForm').hidden = true;
+        editingId = null;
+    });
+    $('productName').addEventListener('input', () => {
+        if (!slugTouched) $('productSlug').value = slugify($('productName').value);
+    });
+    $('productSlug').addEventListener('input', () => {
+        slugTouched = true;
+    });
+    $('productStockUnknown').addEventListener('change', () => {
+        $('productStock').disabled = $('productStockUnknown').checked;
+        if ($('productStockUnknown').checked) $('productStock').value = '';
+    });
+    $('productAddColor').addEventListener('click', () => {
+        readVariantFields();
+        variants.push(emptyVariant());
+        renderVariants();
+    });
+
+    $('productList').addEventListener('click', (event) => {
+        const row = event.target.closest('[data-id]');
+        if (!row) return;
+        const product = products.find((item) => item.id === row.dataset.id);
+        if (product) openForm(product);
+    });
+
+    $('productVariants').addEventListener('input', (event) => {
+        const row = event.target.closest('.admin-variant');
+        if (!row) return;
+        readVariantFields();
+    });
+
+    $('productVariants').addEventListener('click', (event) => {
+        const row = event.target.closest('.admin-variant');
+        if (!row) return;
+        const index = Number(row.dataset.index);
+        readVariantFields();
+        if (event.target.closest('[data-remove-color]')) {
+            variants.splice(index, 1);
+            if (!variants.length) variants.push(emptyVariant());
+            renderVariants();
+            return;
+        }
+        const removeImage = event.target.closest('[data-remove-image]');
+        if (removeImage) {
+            variants[index].images.splice(Number(removeImage.dataset.removeImage), 1);
+            renderVariants();
+            return;
+        }
+        const move = event.target.closest('[data-move]');
+        if (move) {
+            const from = Number(move.dataset.image);
+            const to = from + Number(move.dataset.move);
+            const images = variants[index].images;
+            if (to < 0 || to >= images.length) return;
+            const [image] = images.splice(from, 1);
+            images.splice(to, 0, image);
+            renderVariants();
+        }
+    });
+
+    $('productVariants').addEventListener('change', async (event) => {
+        const input = event.target.closest('[data-upload]');
+        if (!input || !input.files || !input.files[0]) return;
+        const row = input.closest('.admin-variant');
+        const index = Number(row.dataset.index);
+        readVariantFields();
+        input.disabled = true;
+        try {
+            const url = await uploadFile(input.files[0]);
+            variants[index].images.push(url);
+            renderVariants();
+        } catch (err) {
+            setFormError(err.message);
+        } finally {
+            input.disabled = false;
+        }
+    });
+
+    $('productMainFile').addEventListener('change', async () => {
+        const file = $('productMainFile').files && $('productMainFile').files[0];
+        if (!file) return;
+        try {
+            $('productImage').value = await uploadFile(file);
+            showMainPreview();
+            setFormError('');
+        } catch (err) {
+            setFormError(err.message);
+        }
+    });
+
+    $('productArchive').addEventListener('click', async () => {
+        if (!editingId) return;
+        if (!window.confirm('Archive this piece? It leaves the shop, and you can still see it was removed.')) return;
+        try {
+            await window.KTAdmin.api(`/admin/products/${encodeURIComponent(editingId)}`, { method: 'DELETE' });
+            $('productForm').hidden = true;
+            editingId = null;
+            await load();
+        } catch (err) {
+            setFormError(err.message);
+        }
+    });
+
+    $('productForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        readVariantFields();
+        setFormError('');
+        const price = $('productPrice').value === '' ? null : Number($('productPrice').value);
+        const compareRaw = $('productCompare').value;
+        const payload = {
+            name: $('productName').value,
+            slug: $('productSlug').value,
+            description: $('productDescription').value,
+            price,
+            compareAt: compareRaw === '' ? null : Number(compareRaw),
+            pricePrefix: $('productPricePrefix').checked ? 'K' : '',
+            category: $('productCategory').value,
+            collection: $('productCollection').value,
+            fit: $('productFit').value,
+            badge: $('productBadge').value,
+            sizes: selectedSizes(),
+            stockUnknown: $('productStockUnknown').checked,
+            stock: $('productStockUnknown').checked ? null : $('productStock').value,
+            availability: $('productAvailability').value,
+            order: Number($('productOrder').value),
+            image: $('productImage').value,
+            variants: variants.filter((variant) => variant.name || (variant.images && variant.images.length)),
+            featured: $('productFeatured').checked,
+            published: $('productPublished').checked,
+        };
+        if (!payload.name.trim()) {
+            setFormError('Name needs at least 2 characters.');
+            return;
+        }
+        try {
+            if (editingId) {
+                await window.KTAdmin.api(`/admin/products/${encodeURIComponent(editingId)}`, {
+                    method: 'PUT',
+                    body: JSON.stringify(payload),
+                });
+            } else {
+                await window.KTAdmin.api('/admin/products', {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                });
+            }
+            $('productForm').hidden = true;
+            editingId = null;
+            await load();
+        } catch (err) {
+            setFormError(err.message);
+        }
+    });
+
+    async function boot() {
+        try {
+            await load();
+        } catch (err) {
+            setAlert(err.message);
+        }
+    }
+
+    if (window.KTAdmin && window.KTAdmin.ready) boot();
+    document.addEventListener('kt-admin-ready', boot);
+})();

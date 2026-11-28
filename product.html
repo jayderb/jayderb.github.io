@@ -32,7 +32,7 @@
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <script>
 (function () {
-  var ids = ["cotton-overshirt","straight-leg-trouser","classic-cotton-shirt","fine-knit-polo","structured-jacket","everyday-polo","leather-belt","relaxed-pleated-trouser"];
+  var ids = ["cotton-overshirt","straight-leg-trouser","classic-cotton-shirt","fine-knit-polo","structured-jacket","everyday-polo","leather-belt","relaxed-pleated-trouser","cropped-jacket"];
   var id = new URLSearchParams(location.search).get("id");
   if (!id || ids.indexOf(id) === -1) return;
   if (!/\/product\.html$/.test(location.pathname)) return;
@@ -124,6 +124,7 @@
 <li><a href="/pieces/everyday-polo.html">Everyday Polo</a> — ZMW 650, Classic Fit</li>
 <li><a href="/pieces/leather-belt.html">Leather Belt</a> — ZMW 480, Full Grain Leather</li>
 <li><a href="/pieces/relaxed-pleated-trouser.html">Relaxed Pleated Trouser</a> — ZMW 1,150, Wide Leg</li>
+<li><a href="/pieces/cropped-jacket.html">The Cropped Jacket</a> — K200, Cropped</li>
         </ul>
     </nav>
 <!-- seo:product-index:end -->
@@ -191,6 +192,7 @@
                 id="productPrice"
             >
             </span>
+            <p class="product-detail-description" id="productDescription" hidden></p>
             
             <div class="product-variant-options" id="productVariants" aria-live="polite">
                 <fieldset class="variant-group" id="sizeVariantGroup">
@@ -624,6 +626,7 @@
 <script src="header.js"></script>
     <script src="config.js"></script>
 <script src="products.js"></script>
+<script src="catalog.js"></script>
 <script src="cart.js"></script>
 <script src="auth.js"></script>
 <script src="script.js"></script>

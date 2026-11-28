@@ -22,6 +22,7 @@ Shop categories: shirts, trousers, outerwear, knitwear, accessories.
 - [Everyday Polo](https://krinttufwale-001.web.app/pieces/everyday-polo.html): ZMW 650. Classic Fit. Shirts. Colours: Black, Cream, Green. Sizes: S, M, L, XL.
 - [Leather Belt](https://krinttufwale-001.web.app/pieces/leather-belt.html): ZMW 480. Full Grain Leather. Accessories. Colours: Black, Brown. Sizes: One Size.
 - [Relaxed Pleated Trouser](https://krinttufwale-001.web.app/pieces/relaxed-pleated-trouser.html): ZMW 1,150. Wide Leg. Trousers. Colours: Black, Grey, Brown. Sizes: S, M, L, XL.
+- [The Cropped Jacket](https://krinttufwale-001.web.app/pieces/cropped-jacket.html): K200. Cropped. Outerwear. Colours: Coral, Onyx, Lime, Sage, Khaki. Sizes: S, M, L, XL.
 
 ## Pages
 
@@ -61,7 +62,7 @@ No. The shop page filters pieces by shirts, trousers, outerwear, knitwear and ac
 
 ### What sizes are available?
 
-Cotton Overshirt, Straight Leg Trouser, Classic Cotton Shirt, Fine Knit Polo, Structured Jacket, Everyday Polo, Relaxed Pleated Trouser are listed in S, M, L, XL. Leather Belt is One Size. A body-measurement chart is not published yet.
+Cotton Overshirt, Straight Leg Trouser, Classic Cotton Shirt, Fine Knit Polo, Structured Jacket, Everyday Polo, Relaxed Pleated Trouser, The Cropped Jacket are listed in S, M, L, XL. Leather Belt is One Size. A body-measurement chart is not published yet.
 
 ## Not published yet
 
@@ -76,7 +77,7 @@ Cotton Overshirt, Straight Leg Trouser, Classic Cotton Shirt, Fine Knit Polo, St
 - Confirm the contact inbox: hello@krinttufwale.com is printed on the site. Confirm the inbox is monitored before it is cited as the way to order.
 - Stock: Each Product offer is marked InStock because the piece is listed for sale and the catalogue has no inventory count. Say which pieces are unavailable.
 - Journal essays: Journal and collection stories are short blurbs on those pages. They do not have their own URLs, so they are not separate sitemap entries.
-- Names on the collections page: collections.html names Tailored Trouser, Heavyweight Tee (shown as ZMW 420), Classic Polo, and Leather Loafers in the featured look. Those names are not in products.js, so they are not product pages.
+- Names on the collections page: collections.html still shows Heavyweight Tee (ZMW 420) and Classic Polo as placeholders. Those names are not in the catalogue. Tailored Trouser and Leather Loafers were replaced by The Cropped Jacket.
 - Motto translation: Tufwale Nokusansamuka is printed on the site. A translation is not. Add one only in the brand's own words.
 - Square icon: The mark used as the favicon is the portrait logo (1500 by 2100). A square 192px and 512px icon will be sharper on browser tabs and home screens.
 - Search console verification: Paste the Google Search Console token into the google-site-verification meta on the home page, and the Bing token into msvalidate.01. Both are marked TODO in index.html after you run npm run seo.
