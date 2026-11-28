@@ -159,7 +159,7 @@ The desk is at `/admin` (Firebase Hosting rewrites that to `admin.html`). It lis
 Sign-in uses a normal account. The server allows the desk only when that account is an admin:
 
 - `is_admin` on the user row, set with `node scripts/grant-admin.js seller@example.com` (and `--revoke` to remove it). The script talks to the SQLite file in `DATABASE_PATH`. The person must already have signed up.
-- or `ADMIN_EMAILS` in the environment, a comma-separated list of account emails. Use this on Render, where the database is on the server and a script on your laptop cannot see it.
+- or `ADMIN_EMAILS` in the environment, a comma-separated list of account emails. When the API starts, each address that already has an account is marked admin. An address with no account is skipped and logged. Signing up later with that address does not make the new account an admin. Sign up first, then set the variable and restart. Use this on Render, where a script on your laptop cannot see the database.
 
 There is no password in the repository. The old seller passphrase (`ADMIN_PASSWORD`) still opens the desk if it is set. Leave it unset if you only want account admins.
 
@@ -202,7 +202,7 @@ Set these names in `.env`. Keep the values on your machine.
 | `DATABASE_PATH` | SQLite file path |
 | `JWT_SECRET` | Signs customer and seller tokens |
 | `ADMIN_PASSWORD` | Optional seller passphrase. Leave it unset to use account admins only |
-| `ADMIN_EMAILS` | Comma-separated account emails allowed into `/admin` |
+| `ADMIN_EMAILS` | On startup, mark these existing accounts as admin |
 | `EMAIL_USER` | Gmail address mail is sent from |
 | `EMAIL_PASS` | Gmail app password |
 | `CONTACT_TO_EMAIL` | Inbox for the contact form |

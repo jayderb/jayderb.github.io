@@ -12,6 +12,7 @@ const { retryUnnotifiedOrders } = require('./notifications');
 const adminRoute = require('./routes/admin');
 const productsRoute = require('./routes/products');
 const { seedIfEmpty } = require('./products-seed');
+const { promoteExistingAdminEmails } = require('./db/database');
 const app = express();
 app.set('trust proxy', 1); // trust X-Forwarded-* headers (for rate limiting, etc.)
 app.disable('x-powered-by'); // don't reveal the backend framework
@@ -61,6 +62,11 @@ try {
     if (seeded.inserted) console.log(`Seeded ${seeded.inserted} catalogue piece(s).`);
 } catch (err) {
     console.error('Catalogue seed failed:', err);
+}
+try {
+    promoteExistingAdminEmails();
+} catch (err) {
+    console.error('Admin allowlist check failed:', err);
 }
 // Fallback error handler (e.g. CORS rejection, JSON parse errors)
 app.use((err, req, res, next) => {

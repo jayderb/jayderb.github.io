@@ -209,6 +209,30 @@ function setUserAdmin(id, isAdmin) {
     return result.changes > 0;
 }
 
+/* ADMIN_EMAILS promotes accounts that already exist. It does not
+   leave a claim open for whoever next registers that address. */
+function promoteExistingAdminEmails() {
+    const emails = (process.env.ADMIN_EMAILS || '')
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean);
+    emails.forEach((email) => {
+        const user = getUserByEmail(email);
+        if (!user) {
+            console.warn(
+                `ADMIN_EMAILS lists ${email}, but no account has that address. ` +
+                'Admin was not granted. Sign up with that address first, then restart. ' +
+                'A later signup does not become admin on its own.'
+            );
+            return;
+        }
+        if (!user.is_admin) {
+            setUserAdmin(user.id, true);
+            console.log(`Admin granted to existing account ${user.email}.`);
+        }
+    });
+}
+
 /* ------------------------------------------------------------
    Orders
    ------------------------------------------------------------ */
@@ -301,6 +325,7 @@ module.exports = {
     getUserByEmail,
     getUserById,
     setUserAdmin,
+    promoteExistingAdminEmails,
     createOrder,
     getOrder,
     markOrderNotified,

@@ -27,12 +27,12 @@ const PRODUCTS = [
 function getProductById(id) {
     try {
         const { getOrderProduct } = require("./db/products");
-        const fromDb = getOrderProduct(id);
-        if (fromDb !== undefined) return fromDb;
+        // A missing, unpublished, or archived row is not sellable.
+        // The static list is only used when the database itself cannot be read.
+        return getOrderProduct(id) || null;
     } catch (err) {
-        // Static list still prices an order if the database is unavailable.
+        return PRODUCTS.find((product) => product.id === id) || null;
     }
-    return PRODUCTS.find((product) => product.id === id) || null;
 }
 
 module.exports = { PRODUCTS, getProductById };

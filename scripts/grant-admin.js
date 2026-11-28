@@ -6,8 +6,8 @@
      node scripts/grant-admin.js seller@example.com
      node scripts/grant-admin.js seller@example.com --revoke
 
-   On Render, where this file is not next to the live database, set
-   ADMIN_EMAILS to a comma-separated list of account emails instead.
+   On Render, sign up first, set ADMIN_EMAILS to that account's email,
+   and restart the service. Startup marks existing accounts only.
 */
 
 require('dotenv').config();

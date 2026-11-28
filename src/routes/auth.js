@@ -82,17 +82,15 @@ function validateSignup(body) {
     return { errors, data: { name, email, phone, password } };
 }
 
-function adminEmails() {
-    return (process.env.ADMIN_EMAILS || '')
-        .split(',')
-        .map((email) => email.trim().toLowerCase())
-        .filter(Boolean);
-}
-
 function publicUser(row) {
     const email = row.email || '';
-    const isAdmin = Boolean(row.is_admin) || adminEmails().includes(email.toLowerCase());
-    return { id: row.id, name: row.name, email, phone: row.phone || '', isAdmin };
+    return {
+        id: row.id,
+        name: row.name,
+        email,
+        phone: row.phone || '',
+        isAdmin: Boolean(row.is_admin),
+    };
 }
 
 router.post('/auth/signup', signupLimiter, async (req, res) => {

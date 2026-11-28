@@ -1,13 +1,6 @@
 const { verifyAdminToken, verifyToken } = require('../auth');
 const { getUserById } = require('../db/database');
 
-function adminEmails() {
-    return (process.env.ADMIN_EMAILS || '')
-        .split(',')
-        .map((email) => email.trim().toLowerCase())
-        .filter(Boolean);
-}
-
 function bearer(req) {
     const header = req.headers.authorization || '';
     if (!header.startsWith('Bearer ')) return '';
@@ -34,8 +27,10 @@ function requireAdmin(req, res, next) {
         return res.status(401).json({ error: 'Admin sign-in required.' });
     }
 
-    const allowed = Boolean(row.is_admin) || adminEmails().includes(String(row.email).toLowerCase());
-    if (!allowed) return res.status(403).json({ error: 'This account is not an admin.' });
+    // The email on the account is not proof of the mailbox, so the
+    // ADMIN_EMAILS list is never checked here. is_admin is set only for
+    // an account that already exists (grant-admin.js, or once at startup).
+    if (!row.is_admin) return res.status(403).json({ error: 'This account is not an admin.' });
 
     req.user = { id: row.id, name: row.name, email: row.email };
     req.admin = { id: row.id, email: row.email };
