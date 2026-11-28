@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en-ZM">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- seo:head:start -->
+<title>My Orders | Krint Tufwale</title>
+<meta name="description" content="Your Krint Tufwale orders, receipts and account details. This page is private to the shopper.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="author" content="Krint Tufwale">
+<meta name="theme-color" content="#20201e">
+<link rel="canonical" href="https://krinttufwale-001.web.app/profile.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Krint Tufwale">
+<meta property="og:locale" content="en_ZM">
+<meta property="og:title" content="My Orders | Krint Tufwale">
+<meta property="og:description" content="Your Krint Tufwale orders, receipts and account details. This page is private to the shopper.">
+<meta property="og:url" content="https://krinttufwale-001.web.app/profile.html">
+<meta property="og:image" content="https://krinttufwale-001.web.app/images/banner.jpg">
+<meta property="og:image:alt" content="Krint Tufwale — contemporary clothing designed in Lusaka, Zambia">
+<meta property="og:image:width" content="2100">
+<meta property="og:image:height" content="1500">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="My Orders | Krint Tufwale">
+<meta name="twitter:description" content="Your Krint Tufwale orders, receipts and account details. This page is private to the shopper.">
+<meta name="twitter:image" content="https://krinttufwale-001.web.app/images/banner.jpg">
+<link rel="icon" href="/images/logo.png" type="image/png">
+<link rel="apple-touch-icon" href="/images/logo.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<!-- seo:head:end -->
+    <link rel="stylesheet" href="style.css?v=17b4df0b7b">
+    <link rel="stylesheet" href="products.css?v=d7e69e8ec0">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
+    <link rel="stylesheet" href="storefront-redesign.css?v=2e2b78450a">
+    <link rel="stylesheet" href="orders.css?v=487e98a94a">
+    <!-- seo:jsonld:start -->
+
+<!-- seo:jsonld:end -->
+</head>
+<body data-orders-page="list">
+    <div data-kt-header>
+        <!-- seo:header:start -->
+<header>
+            <section class="navbar">
+                <div class="brand">
+                    <div class="logo">
+                        <a href="/index.html" aria-label="Krint Tufwale home">
+                            <img src="/images/logo.png" alt="Krint Tufwale logo" width="1500" height="2100">
+                        </a>
+                    </div>
+                    <div class="brand-name">
+                        <span>Krint Tufwale</span>
+                        <small>Tufwale Nokusansamuka</small>
+                    </div>
+                </div>
+                <nav aria-label="Main navigation">
+                    <ul><li><a href="/index.html">Home</a></li><li><a href="/shop.html">Shop</a></li><li><a href="/collections.html">Collections</a></li><li><a href="/journal.html">Journal</a></li><li><a href="/our-story.html">Our Story</a></li><li><a href="/contact.html">Contact</a></li></ul>
+                </nav>
+                <button class="menu-toggle" type="button" aria-label="Toggle menu" aria-expanded="false">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+                <div class="icons">
+                    <a href="/shop.html" aria-label="Shop the collection">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    </a>
+                    <a href="/cart.html" aria-label="Shopping bag">
+                        <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
+                        <span class="cart-count"></span>
+                    </a>
+                    <a href="/login.html" aria-label="User account">
+                        <i class="fa-solid fa-user" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </section>
+        </header>
+<!-- seo:header:end -->
+    </div>
+    <main>
+        <section class="orders-section">
+            <div class="orders-layout">
+                <aside class="orders-card">
+                    <span class="orders-kicker">Your account</span>
+                    <h1>Profile</h1>
+                    <p class="orders-state" id="profileLoading">Loading your details…</p>
+                    <form id="profileForm" class="profile-form" hidden novalidate>
+                        <label>Name
+                            <input type="text" name="name" autocomplete="name" required maxlength="80">
+                        </label>
+                        <label>Phone
+                            <input type="tel" name="phone" autocomplete="tel" maxlength="20">
+                        </label>
+                        <label>Email
+                            <input type="email" name="email" autocomplete="email" readonly>
+                        </label>
+                        <label>Delivery address
+                            <textarea name="deliveryAddress" maxlength="300" placeholder="Where should we deliver?"></textarea>
+                        </label>
+                        <p class="profile-status" id="profileStatus" role="status" hidden></p>
+                        <button type="submit" class="orders-save">Save details</button>
+                    </form>
+                    <a class="profile-password" id="profilePassword" href="forgot-password.html">Change password</a>
+                </aside>
+                <div>
+                    <span class="orders-kicker">My orders</span>
+                    <h2>Every order, kept.</h2>
+                    <p class="orders-lede">Receipts for anything you have placed with Krint Tufwale, newest first.</p>
+                    <div class="orders-toolbar">
+                        <label class="visually-hidden" for="ordersSearch">Search by order number</label>
+                        <input class="orders-search" id="ordersSearch" type="search" placeholder="Search by order number" autocomplete="off">
+                        <label class="visually-hidden" for="ordersFilter">Filter by status</label>
+                        <select class="orders-filter" id="ordersFilter">
+                            <option value="">All statuses</option>
+                            <option value="pending">Pending</option>
+                            <option value="confirmed">Confirmed</option>
+                            <option value="paid">Paid</option>
+                            <option value="delivered">Delivered</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </div>
+                    <p class="orders-state" id="ordersLoading">Loading your orders…</p>
+                    <div class="orders-state" id="ordersEmpty" hidden>
+                        <h2>No orders yet, start shopping</h2>
+                        <a class="orders-save" href="shop.html">Shop the collection</a>
+                    </div>
+                    <div class="orders-state" id="ordersNoMatch" hidden>
+                        <h2>No orders match.</h2>
+                        <p>Try another status, or search for the order number printed on your receipt.</p>
+                    </div>
+                    <div class="orders-state" id="ordersError" hidden>
+                        <h2>We couldn't load your orders.</h2>
+                        <p>Please try again in a moment.</p>
+                        <button type="button" class="orders-save" id="ordersRetry">Try again</button>
+                    </div>
+                    <div id="ordersListWrap" hidden>
+                        <p class="orders-meta" id="ordersMeta"></p>
+                        <div id="ordersList"></div>
+                        <div class="orders-pager" id="ordersPager" hidden></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+    <footer>
+        <div class="footer-top">
+            <div class="footer-brand">
+                <div class="footer-logo">
+                    <img src="images/logo.png" alt="Krint Tufwale">
+                    <span>Krint Tufwale</span>
+                </div>
+                <p class="footer-tagline">Tufwale Nokusansamuka</p>
+                <p class="footer-blurb">Contemporary essentials inspired by the pace, warmth and confidence of everyday life. Designed in Zambia.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Explore</h4>
+                <ul>
+                    <li><a href="index.html">New</a></li>
+                    <li><a href="shop.html">Shop</a></li>
+                    <li><a href="collections.html">Collections</a></li>
+                    <li><a href="journal.html">Journal</a></li>
+                    <li><a href="our-story.html">Our Story</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Help</h4>
+                <ul>
+                    <li><a href="/faq.html#shipping">Shipping &amp; Delivery</a></li>
+                    <li><a href="/faq.html#returns">Returns &amp; Exchanges</a></li>
+                    <li><a href="/faq.html#sizes">Size Guide</a></li>
+                    <li><a href="/faq.html">FAQs</a></li>
+                    <li><a href="/faq.html#privacy">Privacy Policy</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Contact</h4>
+                <ul class="footer-contact">
+                    <li>Lusaka, Zambia</li>
+                    <li><a href="mailto:hello@krinttufwale.com">hello@krinttufwale.com</a></li>
+                    <li><span>+260 970 000 000</span></li>
+                </ul>
+                <div class="footer-socials">
+                    <a href="https://www.facebook.com/KrintTufwale" target="_blank" rel="noopener" aria-label="Krint Tufwale on Facebook">FB</a>
+                    <a href="https://wa.me/260768266083?text=Hi%20Krint%20Tufwale%2C%20I%27d%20like%20to%20ask%20about%20an%20order" target="_blank" rel="noopener" aria-label="Message Krint Tufwale on WhatsApp">WA</a>
+                </div>
+            </div>
+            <div class="footer-newsletter">
+                <h4>Stay Connected</h4>
+                <p>Get early access to new drops, journal entries and exclusive offers.</p>
+                <form class="newsletter-form">
+                    <input type="email" placeholder="Your email address" required>
+                    <button type="submit">Subscribe</button>
+                </form>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>© 2026 Krint Tufwale. All rights reserved.</p>
+            <p>Designed by <span>The Architect</span></p>
+        </div>
+    </footer>
+    <script src="header.js?v=b65f0ae78f"></script>
+    <script src="config.js?v=6dc955c4ca"></script>
+    <script src="products.js?v=e86c5bbef2"></script>
+    <script src="catalog.js?v=3bcdd84f9c"></script>
+    <script src="cart.js?v=93d2aca6cb"></script>
+    <script src="auth.js?v=7a3b4400f5"></script>
+    <script src="script.js?v=b112be097d"></script>
+    <script src="orders.js?v=6f104f0594"></script>
+</body>
+</html>

@@ -735,6 +735,12 @@ if (checkoutForm && typeof Cart !== "undefined") {
         if (currentUser && currentUser.name) {
             el.textContent = `Ordering as ${currentUser.name} (${currentUser.email})`;
             el.hidden = false;
+            if (phoneInput && !phoneInput.value && currentUser.phone) {
+                phoneInput.value = currentUser.phone;
+            }
+            if (addressInput && !addressInput.value && currentUser.deliveryAddress) {
+                addressInput.value = currentUser.deliveryAddress;
+            }
         } else {
             el.hidden = true;
         }
@@ -742,6 +748,9 @@ if (checkoutForm && typeof Cart !== "undefined") {
     renderOrderingAs();
     // Re-render when the session check resolves (or the user signs out)
     document.addEventListener("kt:auth", renderOrderingAs);
+    if (typeof KTAuth !== "undefined" && KTAuth.ready) {
+        KTAuth.ready.then(renderOrderingAs);
+    }
 
     function setCheckoutError(message) {
     if (!checkoutStatus) return;
@@ -989,6 +998,9 @@ if (orderContent && typeof KTAuth !== "undefined") {
             document.getElementById("orderTotal").textContent =
                 formatZMW(order.total_zmw);
 
+            const trackLink = document.getElementById("orderTrackLink");
+            if (trackLink) trackLink.href = `order.html?id=${order.id}`;
+
             showOrderState("content");
 
         } catch (err) {
@@ -1108,6 +1120,29 @@ const contactForm = document.querySelector('.contact-form form');
 const statusDiv = document.getElementById('form-status');
 
 if (contactForm && statusDiv) {
+    const orderRef = new URLSearchParams(location.search).get('order');
+    if (orderRef && /^KT-\d{1,8}$/i.test(orderRef.trim())) {
+        const ref = orderRef.trim().toUpperCase();
+        const subject = contactForm.querySelector('[name="subject"]');
+        const message = contactForm.querySelector('[name="message"]');
+        if (subject) {
+            const support = Array.from(subject.options).find((option) => option.value === 'Customer Support');
+            if (support) subject.value = support.value;
+        }
+        if (message && !message.value.trim()) {
+            message.value = `I need help with order ${ref}.\n\n`;
+        }
+        if (typeof KTAuth !== 'undefined') {
+            KTAuth.ready.then((user) => {
+                if (!user) return;
+                const name = contactForm.querySelector('[name="name"]');
+                const email = contactForm.querySelector('[name="email"]');
+                if (name && !name.value) name.value = user.name || '';
+                if (email && !email.value) email.value = user.email || '';
+            });
+        }
+    }
+
     contactForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
@@ -1346,20 +1381,36 @@ document.addEventListener('click', (e) => {
         }, 2000);
 });
 
+/* The pill is position:absolute, so it must live in .product-media.
+   A collection card that only has the image link (no wrapper) would
+   otherwise anchor the pill to the viewport and paint it on the hero. */
+function ensureCardMedia(card) {
+    const media = card.querySelector(":scope > .product-media");
+    if (media) return media;
+    const imageLink = card.querySelector(":scope > a.product-link, :scope > a.collection-media-link, :scope > a.home-product-image");
+    if (!imageLink) return null;
+    const wrap = document.createElement("div");
+    wrap.className = "product-media";
+    imageLink.replaceWith(wrap);
+    wrap.appendChild(imageLink);
+    return wrap;
+}
+
 function placeCardSwatches(card, product) {
+    if (!card || !card.matches(".product-card, .home-product-card, .collection-product-card")) return;
     const html = swatchRow(product);
-    const existing = card.querySelector(".card-swatches");
     if (!html) {
-        if (existing) existing.remove();
+        card.querySelectorAll(".card-swatches").forEach((node) => node.remove());
         return;
     }
-    if (existing) {
-        existing.outerHTML = html;
-        return;
-    }
-    const imageLink = card.querySelector("a.product-link, a.collection-media-link, a.home-product-image");
-    if (imageLink) imageLink.insertAdjacentHTML("afterend", html);
-    else card.insertAdjacentHTML("beforeend", html);
+    const media = ensureCardMedia(card);
+    card.querySelectorAll(".card-swatches").forEach((node) => {
+        if (!media || node.parentElement !== media) node.remove();
+    });
+    if (!media) return;
+    const existing = media.querySelector(":scope > .card-swatches");
+    if (existing) existing.outerHTML = html;
+    else media.insertAdjacentHTML("beforeend", html);
 }
 
 function fadeToImage(image, src, alt) {

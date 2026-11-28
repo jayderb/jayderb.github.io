@@ -53,6 +53,9 @@ const PRIVATE_PATHS = [
     "/forgot-password.html",
     "/reset-password.html",
     "/order-confirmation.html",
+    "/profile.html",
+    "/order.html",
+    "/receipt.html",
     "/product.html",
 ];
 
@@ -201,6 +204,30 @@ const PAGES = [
         path: "/order-confirmation.html",
         title: "Order Confirmed | Krint Tufwale",
         description: "Krint Tufwale order confirmation. This page is private to the shopper.",
+        robots: "noindex, nofollow",
+        private: true,
+    },
+    {
+        file: "profile.html",
+        path: "/profile.html",
+        title: "My Orders | Krint Tufwale",
+        description: "Your Krint Tufwale orders, receipts and account details. This page is private to the shopper.",
+        robots: "noindex, nofollow",
+        private: true,
+    },
+    {
+        file: "order.html",
+        path: "/order.html",
+        title: "Order | Krint Tufwale",
+        description: "Track a Krint Tufwale order. This page is private to the shopper.",
+        robots: "noindex, nofollow",
+        private: true,
+    },
+    {
+        file: "receipt.html",
+        path: "/receipt.html",
+        title: "Receipt | Krint Tufwale",
+        description: "A printable Krint Tufwale receipt. This page is private to the shopper.",
         robots: "noindex, nofollow",
         private: true,
     },
@@ -792,6 +819,8 @@ const LOCAL_ASSETS = [
     "delivery-map.js",
     "password-rules.js",
     "password-reset.js",
+    "orders.css",
+    "orders.js",
 ];
 
 const assetVersions = new Map(LOCAL_ASSETS.map((file) => {

@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+/* Local demo orders for the profile page.
+   Replaces orders for two example accounts in the dev database.
+   Password for both (local only): Harbour-lane-48
+
+     node scripts/seed-orders.js
+*/
+
+require('dotenv').config();
+process.env.PASSWORD_BREACH_CHECK = process.env.PASSWORD_BREACH_CHECK || 'off';
+
+const bcrypt = require('bcryptjs');
+const {
+    db,
+    createUser,
+    getUserByEmail,
+    updateUserProfile,
+    createOrder,
+    updateOrderStatus,
+} = require('../src/db/database');
+
+const PASSWORD = 'Harbour-lane-48';
+
+const SHOPPERS = [
+    {
+        name: 'Chanda Mwale',
+        email: 'chanda.orders@example.com',
+        phone: '+260971112233',
+        deliveryAddress: 'Plot 14 Ibex Hill, Lusaka',
+    },
+    {
+        name: 'Luyando Phiri',
+        email: 'luyando.empty@example.com',
+        phone: '+260971100200',
+        deliveryAddress: '',
+    },
+];
+
+function line(id, name, size, color, qty, unit) {
+    return {
+        id,
+        name,
+        size,
+        color,
+        qty,
+        unitPriceZmw: unit,
+        lineTotalZmw: unit * qty,
+    };
+}
+
+const CHANDA_ORDERS = [
+    {
+        placedAt: '2026-09-02 09:15:00',
+        address: 'Plot 14 Ibex Hill, Lusaka',
+        items: [line('classic-cotton-shirt', 'Classic Cotton Shirt', 'M', 'Cream', 1, 1100)],
+        steps: [
+            { status: 'confirmed', at: '2026-09-03 11:00:00' },
+            { status: 'paid', at: '2026-09-04 16:20:00' },
+            { status: 'delivered', at: '2026-09-12 13:40:00' },
+        ],
+    },
+    {
+        placedAt: '2026-10-18 10:05:00',
+        address: 'Plot 14 Ibex Hill, Lusaka',
+        items: [line('everyday-polo', 'Everyday Polo', 'L', 'Black', 1, 650)],
+        steps: [
+            { status: 'confirmed', at: '2026-10-19 09:30:00' },
+            { status: 'cancelled', at: '2026-10-21 15:10:00' },
+        ],
+    },
+    {
+        placedAt: '2026-11-08 08:40:00',
+        address: 'Plot 14 Ibex Hill, Lusaka',
+        lat: -15.4167,
+        lng: 28.2833,
+        items: [
+            line('structured-jacket', 'Structured Jacket', 'M', 'Black', 1, 1850),
+            line('leather-belt', 'Leather Belt', 'One Size', 'Brown', 1, 480),
+            line('linen-camp-shirt', 'Linen Camp Shirt', 'M', 'Cream', 1, 900),
+        ],
+        steps: [
+            { status: 'confirmed', at: '2026-11-09 12:15:00' },
+            { status: 'paid', at: '2026-11-10 18:05:00' },
+        ],
+    },
+    {
+        placedAt: '2026-11-20 17:25:00',
+        address: 'Plot 14 Ibex Hill, Lusaka',
+        items: [line('straight-leg-trouser', 'Straight Leg Trouser', 'L', 'Black', 1, 980)],
+        steps: [
+            { status: 'confirmed', at: '2026-11-21 09:50:00' },
+        ],
+    },
+    {
+        placedAt: '2026-11-27 14:30:00',
+        address: 'Plot 14 Ibex Hill, Lusaka',
+        items: [
+            line('cotton-overshirt', 'Cotton Overshirt', 'M', 'Green', 1, 1250),
+            line('fine-knit-polo', 'Fine Knit Polo', 'M', 'Cream', 1, 850),
+        ],
+        steps: [],
+    },
+];
+
+async function upsertShopper(shopper, passwordHash) {
+    let row = getUserByEmail(shopper.email);
+    if (!row) {
+        const id = createUser({
+            name: shopper.name,
+            email: shopper.email,
+            phone: shopper.phone,
+            passwordHash,
+        });
+        row = getUserByEmail(shopper.email);
+        if (!row) row = { id };
+    } else {
+        db.prepare(`UPDATE users SET name = ?, phone = ?, password_hash = ? WHERE id = ?`)
+            .run(shopper.name, shopper.phone, passwordHash, row.id);
+    }
+    updateUserProfile(row.id, {
+        name: shopper.name,
+        phone: shopper.phone,
+        deliveryAddress: shopper.deliveryAddress,
+    });
+    return row.id;
+}
+
+function clearOrders(userId) {
+    const ids = db.prepare(`SELECT id FROM orders WHERE user_id = ?`).all(userId).map((row) => row.id);
+    if (!ids.length) return;
+    const marks = ids.map(() => '?').join(', ');
+    db.prepare(`DELETE FROM order_status_history WHERE order_id IN (${marks})`).run(...ids);
+    db.prepare(`DELETE FROM orders WHERE user_id = ?`).run(userId);
+}
+
+function place(user, spec) {
+    const total = spec.items.reduce((sum, item) => sum + item.lineTotalZmw, 0);
+    const id = createOrder({
+        customerName: user.name,
+        email: user.email,
+        phone: user.phone,
+        deliveryAddress: spec.address,
+        deliveryLat: spec.lat,
+        deliveryLng: spec.lng,
+        items: spec.items,
+        totalZmw: total,
+        userId: user.id,
+    });
+    spec.steps.forEach((step) => updateOrderStatus(id, step.status));
+    db.prepare(`UPDATE orders SET created_at = ? WHERE id = ?`).run(spec.placedAt, id);
+    db.prepare(`UPDATE order_status_history SET created_at = ? WHERE order_id = ? AND status = 'placed'`)
+        .run(spec.placedAt, id);
+    spec.steps.forEach((step) => {
+        db.prepare(`UPDATE order_status_history SET created_at = ? WHERE order_id = ? AND status = ?`)
+            .run(step.at, id, step.status);
+    });
+    return id;
+}
+
+async function main() {
+    const passwordHash = await bcrypt.hash(PASSWORD, 10);
+    const chanda = SHOPPERS[0];
+    const empty = SHOPPERS[1];
+    const chandaId = await upsertShopper(chanda, passwordHash);
+    const emptyId = await upsertShopper(empty, passwordHash);
+    clearOrders(chandaId);
+    clearOrders(emptyId);
+
+    const ids = CHANDA_ORDERS.map((spec) => place({ ...chanda, id: chandaId }, spec));
+    console.log(`Seeded ${ids.length} orders for ${chanda.email} (KT-${String(ids[0]).padStart(4, '0')} is delivered).`);
+    console.log(`${empty.email} has no orders, for the empty state.`);
+    console.log('Local password for both accounts: Harbour-lane-48');
+}
+
+main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+});
