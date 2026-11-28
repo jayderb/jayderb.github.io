@@ -1329,20 +1329,36 @@ document.addEventListener('click', (e) => {
         }, 2000);
 });
 
+/* The pill is position:absolute, so it must live in .product-media.
+   A collection card that only has the image link (no wrapper) would
+   otherwise anchor the pill to the viewport and paint it on the hero. */
+function ensureCardMedia(card) {
+    const media = card.querySelector(":scope > .product-media");
+    if (media) return media;
+    const imageLink = card.querySelector(":scope > a.product-link, :scope > a.collection-media-link, :scope > a.home-product-image");
+    if (!imageLink) return null;
+    const wrap = document.createElement("div");
+    wrap.className = "product-media";
+    imageLink.replaceWith(wrap);
+    wrap.appendChild(imageLink);
+    return wrap;
+}
+
 function placeCardSwatches(card, product) {
+    if (!card || !card.matches(".product-card, .home-product-card, .collection-product-card")) return;
     const html = swatchRow(product);
-    const existing = card.querySelector(".card-swatches");
     if (!html) {
-        if (existing) existing.remove();
+        card.querySelectorAll(".card-swatches").forEach((node) => node.remove());
         return;
     }
-    if (existing) {
-        existing.outerHTML = html;
-        return;
-    }
-    const imageLink = card.querySelector("a.product-link, a.collection-media-link, a.home-product-image");
-    if (imageLink) imageLink.insertAdjacentHTML("afterend", html);
-    else card.insertAdjacentHTML("beforeend", html);
+    const media = ensureCardMedia(card);
+    card.querySelectorAll(".card-swatches").forEach((node) => {
+        if (!media || node.parentElement !== media) node.remove();
+    });
+    if (!media) return;
+    const existing = media.querySelector(":scope > .card-swatches");
+    if (existing) existing.outerHTML = html;
+    else media.insertAdjacentHTML("beforeend", html);
 }
 
 function fadeToImage(image, src, alt) {
