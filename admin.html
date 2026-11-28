@@ -31,29 +31,285 @@
 <!-- seo:head:end -->
     <link rel="stylesheet" href="style.css?v=6a5990ddb2">
     <link rel="stylesheet" href="storefront-redesign.css?v=c97560c1bc">
+    <link rel="stylesheet" href="admin.css?v=20ede810cd">
     <!-- seo:jsonld:start -->
 
 <!-- seo:jsonld:end -->
 </head>
 <body class="admin-body">
 
-<header class="admin-bar">
-    <div class="admin-brand">
-        <img src="images/logo.png" alt="Krint Tufwale logo">
-        <span>Krint Tufwale</span>
-        <small>Seller</small>
-    </div>
-    <div class="admin-bar-actions" id="adminActions" hidden>
-        <button type="button" class="admin-ghost-btn" id="adminRefresh">Refresh</button>
-        <button type="button" class="admin-ghost-btn" id="adminSignOut">Sign out</button>
-    </div>
-</header>
+<div class="desk-app" id="deskApp" hidden>
+    <aside class="desk-side" id="deskSide">
+        <a class="desk-brand" href="/index.html">
+            <img src="images/logo.png" alt="">
+            <span>
+                <strong>Krint Tufwale</strong>
+                <small>Seller desk</small>
+            </span>
+        </a>
+        <nav class="desk-nav" aria-label="Seller">
+            <button type="button" data-view="dashboard" aria-current="page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
+                Dashboard
+            </button>
+            <button type="button" data-view="orders">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18l-2-1.2L13 21l-2-1.2L9 21l-2-1.2L5 21V3h2z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+                Orders
+            </button>
+            <button type="button" data-view="products">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/><path d="M12 12v8"/></svg>
+                Products
+            </button>
+            <button type="button" data-view="customers">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 19c1.4-3 3.8-4.5 7-4.5S17.6 16 19 19"/></svg>
+                Customers
+            </button>
+            <button type="button" data-view="targets">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></svg>
+                Targets
+            </button>
+        </nav>
+        <div class="desk-side-foot">
+            <p id="deskWho">Seller</p>
+            <button type="button" class="desk-text" id="adminSignOut">Sign out</button>
+        </div>
+    </aside>
+    <button type="button" class="desk-scrim" id="deskScrim" hidden aria-label="Close menu"></button>
 
-<main class="admin-main">
+    <div class="desk-main">
+        <header class="desk-top">
+            <button type="button" class="desk-menu" id="deskMenu" aria-label="Open menu">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="desk-top-title">
+                <p class="desk-kicker" id="deskKicker">Overview</p>
+                <h1 id="deskTitle">Dashboard</h1>
+            </div>
+            <div class="desk-top-actions">
+                <div class="desk-range" id="deskRange">
+                    <label class="desk-field">Period
+                        <select id="rangeSelect">
+                            <option value="month">This month</option>
+                            <option value="30d">Last 30 days</option>
+                            <option value="year">This year</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </label>
+                    <label class="desk-field" id="rangeFromWrap" hidden>From
+                        <input type="date" id="rangeFrom">
+                    </label>
+                    <label class="desk-field" id="rangeToWrap" hidden>To
+                        <input type="date" id="rangeTo">
+                    </label>
+                </div>
+                <button type="button" class="desk-ghost" id="adminRefresh">Refresh</button>
+            </div>
+        </header>
 
-    <section class="admin-login" id="adminLogin">
-        <h1>Seller sign-in</h1>
-        <p class="admin-login-note">Sign in with an account that has been granted admin. Any other account is sent back to the shop.</p>
+        <div id="adminDesk">
+            <section class="desk-view" id="viewDashboard" aria-labelledby="deskTitle">
+                <p class="desk-rule" id="dashRule"></p>
+                <div class="desk-kpis" id="dashKpis" aria-live="polite"></div>
+                <div class="desk-rings" id="dashRings"></div>
+                <div class="desk-grid">
+                    <section class="desk-panel desk-panel-wide" id="dashSeries"></section>
+                    <section class="desk-panel" id="dashStatus"></section>
+                </div>
+                <div class="desk-grid">
+                    <section class="desk-panel" id="dashProducts"></section>
+                    <section class="desk-panel" id="dashSplit"></section>
+                </div>
+                <div class="desk-grid">
+                    <section class="desk-panel" id="dashRecent"></section>
+                    <section class="desk-panel" id="dashQuiet"></section>
+                </div>
+            </section>
+
+            <section class="desk-view" id="viewOrders" hidden>
+                <div class="desk-toolbar">
+                    <label class="desk-search">
+                        <span class="desk-sr">Search orders</span>
+                        <input type="search" id="orderSearch" placeholder="Search name, email or KT number">
+                    </label>
+                    <div class="desk-filters" id="adminFilters"></div>
+                    <span class="desk-updated" id="adminUpdated"></span>
+                </div>
+                <p class="form-status" id="adminStatus" role="alert" hidden></p>
+                <div id="adminList"></div>
+            </section>
+
+            <section class="desk-view admin-products" id="viewProducts" hidden>
+                <p class="form-status" id="productStatus" role="alert" hidden></p>
+                <div class="admin-product-layout">
+                    <div>
+                        <div class="desk-toolbar">
+                            <label class="desk-search">
+                                <span class="desk-sr">Search pieces</span>
+                                <input type="search" id="productSearch" placeholder="Search pieces">
+                            </label>
+                            <label class="desk-field">Status
+                                <select id="productStatusFilter">
+                                    <option value="all">All live</option>
+                                    <option value="published">Published</option>
+                                    <option value="draft">Drafts</option>
+                                    <option value="featured">Featured</option>
+                                </select>
+                            </label>
+                            <label class="desk-field">Category
+                                <select id="productCategoryFilter">
+                                    <option value="all">All categories</option>
+                                    <option value="shirts">Shirts</option>
+                                    <option value="trousers">Trousers</option>
+                                    <option value="outerwear">Outerwear</option>
+                                    <option value="knitwear">Knitwear</option>
+                                    <option value="accessories">Accessories</option>
+                                </select>
+                            </label>
+                            <button type="button" class="desk-solid" id="productNew">Add product</button>
+                        </div>
+                        <div id="productList"></div>
+                    </div>
+                    <form class="admin-product-form" id="productForm" hidden novalidate>
+                        <h2 id="productFormTitle">New piece</h2>
+                        <p class="admin-form-error" id="productFormError" role="alert" hidden></p>
+                        <label>Name
+                            <input name="name" id="productName" required maxlength="80">
+                        </label>
+                        <label>Slug
+                            <input name="slug" id="productSlug" required maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*">
+                        </label>
+                        <label>Description
+                            <textarea name="description" id="productDescription" rows="4" maxlength="2000"></textarea>
+                        </label>
+                        <div class="admin-form-row">
+                            <label>Price (K)
+                                <input name="price" id="productPrice" type="number" min="0" step="1" required>
+                            </label>
+                            <label>Compare-at price (optional)
+                                <input name="compareAt" id="productCompare" type="number" min="0" step="1">
+                            </label>
+                        </div>
+                        <label class="admin-inline">
+                            <input type="checkbox" id="productPricePrefix" checked>
+                            Show the price as K200
+                        </label>
+                        <div class="admin-form-row">
+                            <label>Category
+                                <select name="category" id="productCategory">
+                                    <option value="shirts">Shirts</option>
+                                    <option value="trousers">Trousers</option>
+                                    <option value="outerwear">Outerwear</option>
+                                    <option value="knitwear">Knitwear</option>
+                                    <option value="accessories">Accessories</option>
+                                </select>
+                            </label>
+                            <label>Collection
+                                <input name="collection" id="productCollection" maxlength="40" placeholder="Everyday, Tailored…">
+                            </label>
+                        </div>
+                        <div class="admin-form-row">
+                            <label>Fit line
+                                <input name="fit" id="productFit" maxlength="80">
+                            </label>
+                            <label>Badge
+                                <input name="badge" id="productBadge" maxlength="24" placeholder="Promotion">
+                            </label>
+                        </div>
+                        <fieldset>
+                            <legend>Sizes</legend>
+                            <div class="admin-checks" id="productSizes"></div>
+                        </fieldset>
+                        <div class="admin-form-row">
+                            <label>Stock count
+                                <input name="stock" id="productStock" type="number" min="0" step="1">
+                            </label>
+                            <label>Availability
+                                <select id="productAvailability">
+                                    <option value="unknown">Unknown</option>
+                                    <option value="in_stock">In stock</option>
+                                    <option value="out_of_stock">Sold out</option>
+                                </select>
+                            </label>
+                        </div>
+                        <label class="admin-inline">
+                            <input type="checkbox" id="productStockUnknown" checked>
+                            Stock count unknown
+                        </label>
+                        <label>Sort order
+                            <input name="order" id="productOrder" type="number" min="0" max="9999" step="1" value="10">
+                        </label>
+                        <label>Main image
+                            <input type="hidden" id="productImage">
+                        </label>
+                        <div class="admin-thumbs" id="productMainPreview"></div>
+                        <label>Upload main image
+                            <input type="file" id="productMainFile" accept="image/jpeg,image/png,image/webp">
+                        </label>
+                        <fieldset>
+                            <legend>Colours</legend>
+                            <div id="productVariants"></div>
+                            <button type="button" class="admin-text-btn" id="productAddColor">Add colour</button>
+                        </fieldset>
+                        <div class="admin-checks">
+                            <label class="admin-inline"><input type="checkbox" id="productFeatured"> Featured</label>
+                            <label class="admin-inline"><input type="checkbox" id="productPublished"> Published</label>
+                        </div>
+                        <div class="admin-form-actions">
+                            <button type="submit" class="admin-save">Save</button>
+                            <button type="button" class="admin-ghost-btn" id="productArchive" hidden>Archive</button>
+                            <button type="button" class="admin-text-btn" id="productCancel">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <section class="desk-view" id="viewCustomers" hidden>
+                <div class="desk-toolbar">
+                    <label class="desk-search">
+                        <span class="desk-sr">Search customers</span>
+                        <input type="search" id="customerSearch" placeholder="Search name or email">
+                    </label>
+                    <p class="desk-note" id="customerRule"></p>
+                </div>
+                <div id="customerList"></div>
+            </section>
+
+            <section class="desk-view" id="viewTargets" hidden>
+                <div class="desk-target-layout">
+                    <form class="desk-panel desk-target-form" id="targetForm">
+                        <p class="desk-kicker">Goals</p>
+                        <h2>Sales targets</h2>
+                        <p class="desk-note">Set what this month and this year should bring in. Progress counts paid, confirmed and delivered orders only. Leave a field blank to clear it.</p>
+                        <label>Monthly target (ZMW)
+                            <input id="targetMonth" inputmode="numeric" autocomplete="off" placeholder="50000">
+                        </label>
+                        <label>Yearly target (ZMW)
+                            <input id="targetYear" inputmode="numeric" autocomplete="off" placeholder="400000">
+                        </label>
+                        <p class="form-status" id="targetStatus" role="alert" hidden></p>
+                        <button type="submit" class="desk-solid" id="targetSave">Save targets</button>
+                    </form>
+                    <div id="targetPreview"></div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<div class="desk-drawer" id="orderDrawer" hidden>
+    <button type="button" class="desk-scrim" id="drawerScrim" aria-label="Close order"></button>
+    <div class="desk-drawer-card" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+        <button type="button" class="desk-text" id="drawerClose">Close</button>
+        <div id="drawerBody"></div>
+    </div>
+</div>
+
+<main class="desk-login" id="adminLogin">
+    <section class="desk-login-card">
+        <img src="images/logo.png" alt="Krint Tufwale">
+        <p class="desk-kicker">Lusaka</p>
+        <h1>Seller desk</h1>
+        <p class="desk-note">Sign in with an account that has been granted admin. Any other account is sent back to the shop.</p>
         <p class="form-status" id="adminLoginStatus" role="alert" hidden></p>
         <form id="adminAccountForm" novalidate>
             <div class="auth-field">
@@ -76,130 +332,14 @@
                 <button type="submit" class="auth-submit">Sign in with passphrase</button>
             </form>
         </details>
+        <a class="desk-shop-link" href="/index.html">Back to the shop</a>
     </section>
-
-    <section class="admin-desk" id="adminDesk" hidden>
-        <div class="admin-desk-nav" role="tablist">
-            <button type="button" id="deskProducts" role="tab" aria-selected="true" aria-controls="adminProducts">Products</button>
-            <button type="button" id="deskOrders" role="tab" aria-selected="false" aria-controls="adminOrders">Orders</button>
-        </div>
-
-        <section class="admin-products" id="adminProducts" role="tabpanel">
-            <p class="form-status" id="productStatus" role="alert" hidden></p>
-            <div class="admin-product-layout">
-                <div>
-                    <button type="button" class="admin-ghost-btn" id="productNew">Add product</button>
-                    <div class="admin-product-list" id="productList"></div>
-                </div>
-                <form class="admin-product-form" id="productForm" hidden novalidate>
-                    <h2 id="productFormTitle">New piece</h2>
-                    <p class="admin-form-error" id="productFormError" role="alert" hidden></p>
-                    <label>Name
-                        <input name="name" id="productName" required maxlength="80">
-                    </label>
-                    <label>Slug
-                        <input name="slug" id="productSlug" required maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*">
-                    </label>
-                    <label>Description
-                        <textarea name="description" id="productDescription" rows="4" maxlength="2000"></textarea>
-                    </label>
-                    <div class="admin-form-row">
-                        <label>Price (K)
-                            <input name="price" id="productPrice" type="number" min="0" step="1" required>
-                        </label>
-                        <label>Compare-at price (optional)
-                            <input name="compareAt" id="productCompare" type="number" min="0" step="1">
-                        </label>
-                    </div>
-                    <label class="admin-inline">
-                        <input type="checkbox" id="productPricePrefix" checked>
-                        Show the price as K200
-                    </label>
-                    <div class="admin-form-row">
-                        <label>Category
-                            <select name="category" id="productCategory">
-                                <option value="shirts">Shirts</option>
-                                <option value="trousers">Trousers</option>
-                                <option value="outerwear">Outerwear</option>
-                                <option value="knitwear">Knitwear</option>
-                                <option value="accessories">Accessories</option>
-                            </select>
-                        </label>
-                        <label>Collection
-                            <input name="collection" id="productCollection" maxlength="40" placeholder="Everyday, Tailored…">
-                        </label>
-                    </div>
-                    <div class="admin-form-row">
-                        <label>Fit line
-                            <input name="fit" id="productFit" maxlength="80">
-                        </label>
-                        <label>Badge
-                            <input name="badge" id="productBadge" maxlength="24" placeholder="Promotion">
-                        </label>
-                    </div>
-                    <fieldset>
-                        <legend>Sizes</legend>
-                        <div class="admin-checks" id="productSizes"></div>
-                    </fieldset>
-                    <div class="admin-form-row">
-                        <label>Stock count
-                            <input name="stock" id="productStock" type="number" min="0" step="1">
-                        </label>
-                        <label>Availability
-                            <select id="productAvailability">
-                                <option value="unknown">Unknown</option>
-                                <option value="in_stock">In stock</option>
-                                <option value="out_of_stock">Sold out</option>
-                            </select>
-                        </label>
-                    </div>
-                    <label class="admin-inline">
-                        <input type="checkbox" id="productStockUnknown" checked>
-                        Stock count unknown
-                    </label>
-                    <label>Sort order
-                        <input name="order" id="productOrder" type="number" min="0" max="9999" step="1" value="10">
-                    </label>
-                    <label>Main image
-                        <input type="hidden" id="productImage">
-                    </label>
-                    <div class="admin-thumbs" id="productMainPreview"></div>
-                    <label>Upload main image
-                        <input type="file" id="productMainFile" accept="image/jpeg,image/png,image/webp">
-                    </label>
-                    <fieldset>
-                        <legend>Colours</legend>
-                        <div id="productVariants"></div>
-                        <button type="button" class="admin-text-btn" id="productAddColor">Add colour</button>
-                    </fieldset>
-                    <div class="admin-checks">
-                        <label class="admin-inline"><input type="checkbox" id="productFeatured"> Featured</label>
-                        <label class="admin-inline"><input type="checkbox" id="productPublished"> Published</label>
-                    </div>
-                    <div class="admin-form-actions">
-                        <button type="submit" class="admin-save">Save</button>
-                        <button type="button" class="admin-ghost-btn" id="productArchive" hidden>Archive</button>
-                        <button type="button" class="admin-text-btn" id="productCancel">Cancel</button>
-                    </div>
-                </form>
-            </div>
-        </section>
-
-        <section class="admin-orders" id="adminOrders" role="tabpanel" hidden>
-            <div class="admin-toolbar">
-                <div class="admin-filters" id="adminFilters"></div>
-                <span class="admin-updated" id="adminUpdated"></span>
-            </div>
-            <p class="form-status" id="adminStatus" role="alert" hidden></p>
-            <div class="admin-list" id="adminList"></div>
-        </section>
-    </section>
-
 </main>
 
 <script src="ux.js?v=53d43bc816"></script>
 <script src="config.js?v=6dc955c4ca"></script>
-<script src="admin.js?v=fbb80cee6b"></script>
-<script src="admin-products.js?v=9793de9235"></script>
+<script src="admin.js?v=4696e9b289"></script>
+<script src="admin-dashboard.js?v=8f3c805a39"></script>
+<script src="admin-products.js?v=124471f94c"></script>
 </body>
 </html>
