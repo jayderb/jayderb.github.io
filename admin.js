@@ -221,30 +221,6 @@
             `<option value="${status}"${status === order.status ? ' selected' : ''}>${label(status)}</option>`
         ).join('');
         return `
-        <article class="admin-order" data-id="${o.id}" data-status="${esc(o.status)}">
-            <div class="admin-order-head">
-                <div>
-                    <h2>${ref(o.id)}</h2>
-                    <p class="admin-muted">${esc(fmtDate(o.created_at))}</p>
-                </div>
-                <select data-action="status" aria-label="Order status">${options}</select>
-            </div>
-            <div class="admin-order-body">
-                <div class="admin-customer">
-                    <p><strong>${esc(o.customer_name)}</strong></p>
-                    <p><a href="mailto:${esc(o.email)}">${esc(o.email)}</a></p>
-                    <p>${esc(o.phone || '—')}${wa ? ` · <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
-                    <p class="admin-address">${esc(o.delivery_address || 'No address on file')}</p>
-                    ${mapLinks(o)}
-                </div>
-                <ul class="admin-lines">${lines}</ul>
-            </div>
-            ${window.KTAdminPayments ? KTAdminPayments.block(o) : ''}
-            <div class="admin-order-foot">
-                <span>Total</span>
-                <strong>${formatZMW(o.total_zmw)}</strong>
-            </div>
-        </article>`;
             <p class="desk-kicker">${esc(fmtDate(order.created_at))}</p>
             <h2 id="drawerTitle">${ref(order.id)}</h2>
             <p><span class="desk-pill" data-status="${esc(order.status)}">${label(order.status)}</span></p>
