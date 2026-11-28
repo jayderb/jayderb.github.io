@@ -32,8 +32,8 @@
     <link rel="stylesheet" href="style.css?v=6a5990ddb2">
     <link rel="stylesheet" href="products.css?v=720a7dadb6">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
-    <link rel="stylesheet" href="storefront-redesign.css?v=d943d27f02">
-    <link rel="stylesheet" href="orders.css?v=487e98a94a">
+    <link rel="stylesheet" href="storefront-redesign.css?v=c97560c1bc">
+    <link rel="stylesheet" href="orders.css?v=e2c34c818a">
     <!-- seo:jsonld:start -->
 
 <!-- seo:jsonld:end -->
@@ -84,7 +84,12 @@
                 <aside class="orders-card">
                     <span class="orders-kicker">Your account</span>
                     <h1>Profile</h1>
-                    <p class="orders-state" id="profileLoading">Loading your details…</p>
+                    <div class="orders-state" id="profileLoading" aria-busy="true">
+                        <p class="kt-sr">Loading your details…</p>
+                        <span class="kt-skel kt-skel-line" aria-hidden="true"></span>
+                        <span class="kt-skel kt-skel-line" aria-hidden="true"></span>
+                        <span class="kt-skel kt-skel-line short" aria-hidden="true"></span>
+                    </div>
                     <form id="profileForm" class="profile-form" hidden novalidate>
                         <label>Name
                             <input type="text" name="name" autocomplete="name" required maxlength="80">
@@ -120,7 +125,12 @@
                             <option value="cancelled">Cancelled</option>
                         </select>
                     </div>
-                    <p class="orders-state" id="ordersLoading">Loading your orders…</p>
+                    <div class="orders-state" id="ordersLoading" aria-busy="true">
+                        <p class="kt-sr">Loading your orders…</p>
+                        <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                        <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                        <div class="kt-skel-block" aria-hidden="true"><span class="kt-skel kt-skel-line"></span><span class="kt-skel kt-skel-line short"></span></div>
+                    </div>
                     <div class="orders-state" id="ordersEmpty" hidden>
                         <h2>No orders yet, start shopping</h2>
                         <a class="orders-save" href="shop.html">Shop the collection</a>
@@ -202,12 +212,13 @@
         </div>
     </footer>
     <script src="header.js?v=b65f0ae78f"></script>
+    <script src="ux.js?v=53d43bc816"></script>
     <script src="config.js?v=6dc955c4ca"></script>
     <script src="products.js?v=e86c5bbef2"></script>
-    <script src="catalog.js?v=3bcdd84f9c"></script>
-    <script src="cart.js?v=93d2aca6cb"></script>
-    <script src="auth.js?v=7a3b4400f5"></script>
-    <script src="script.js?v=97d658f92e"></script>
-    <script src="orders.js?v=6f104f0594"></script>
+    <script src="catalog.js?v=d849536e1d"></script>
+    <script src="cart.js?v=e03f527ff3"></script>
+    <script src="auth.js?v=8c0cc47404"></script>
+    <script src="script.js?v=c65d485a91"></script>
+    <script src="orders.js?v=9916320ad1"></script>
 </body>
 </html>

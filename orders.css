@@ -271,6 +271,11 @@
     padding: 36px 0 12px;
 }
 
+.orders-state .kt-skel,
+.orders-state .kt-skel-block {
+    margin-bottom: 10px;
+}
+
 .orders-state h2 {
     margin-bottom: 10px;
 }
@@ -610,7 +615,11 @@
     body[data-orders-page="receipt"] header,
     body[data-orders-page="receipt"] footer,
     body[data-orders-page="receipt"] .orders-toolbar-page,
-    body[data-orders-page="receipt"] .orders-state {
+    body[data-orders-page="receipt"] .orders-state,
+    body[data-orders-page="receipt"] .kt-bar,
+    body[data-orders-page="receipt"] .kt-notice,
+    body[data-orders-page="receipt"] .kt-toasts,
+    body[data-orders-page="receipt"] .kt-offline {
         display: none !important;
     }
 
