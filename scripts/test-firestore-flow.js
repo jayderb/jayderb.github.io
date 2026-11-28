@@ -354,6 +354,8 @@ async function main() {
         && fetched.headers.etag);
     const cached = await request('GET', imagePath, { headers: { 'If-None-Match': fetched.headers.etag } });
     check('a matching ETag returns 304', cached.status === 304);
+    const missing = await request('GET', '/api/images/not-a-real-image-id');
+    check('a missing image is a short-cached 404', missing.status === 404 && /max-age=60/.test(missing.headers['cache-control'] || ''));
 
     const buyer = await signup('Chipo Phiri', 'chipo.buyer@example.com');
     check('a shopper can sign up', buyer.status === 201);

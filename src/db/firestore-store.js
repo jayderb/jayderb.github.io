@@ -16,10 +16,13 @@ const PRODUCT_CACHE_MS = 60 * 1000;
 const UPLOAD_MAX_BYTES = 300 * 1024;
 const CHUNK_BYTES = 500 * 1024;
 const IMAGE_CACHE_MAX = 32;
+const IMAGE_MISS_MS = 60 * 1000;
+const IMAGE_MISS_MAX = 1000;
 
 let firestoreDb = null;
 let productCache = { expires: 0, rows: null };
 const imageCache = new Map();
+const imageMisses = new Map();
 
 function sqlNow(date = new Date()) {
     const pad = (n) => String(n).padStart(2, '0');
@@ -121,11 +124,21 @@ async function allProductRows() {
 }
 
 function rememberImage(id, value) {
+    imageMisses.delete(id);
     if (imageCache.has(id)) imageCache.delete(id);
     imageCache.set(id, value);
     while (imageCache.size > IMAGE_CACHE_MAX) {
         const oldest = imageCache.keys().next().value;
         imageCache.delete(oldest);
+    }
+}
+
+function rememberImageMiss(id) {
+    if (imageMisses.has(id)) imageMisses.delete(id);
+    imageMisses.set(id, Date.now() + IMAGE_MISS_MS);
+    while (imageMisses.size > IMAGE_MISS_MAX) {
+        const oldest = imageMisses.keys().next().value;
+        imageMisses.delete(oldest);
     }
 }
 
@@ -138,6 +151,7 @@ async function deleteChunks(ref) {
 }
 
 async function writeImageDoc(id, buffer, contentType, etag) {
+    imageMisses.delete(id);
     const ref = db().collection('images').doc(id);
     const base = {
         id,
@@ -189,9 +203,14 @@ async function getImage(id) {
         rememberImage(id, cached);
         return cached;
     }
+    const missedUntil = imageMisses.get(id);
+    if (missedUntil && missedUntil > Date.now()) return null;
     const ref = db().collection('images').doc(id);
     const snap = await ref.get();
-    if (!snap.exists) return null;
+    if (!snap.exists) {
+        rememberImageMiss(id);
+        return null;
+    }
     const data = snap.data();
     let buffer;
     if (!data.chunked) {

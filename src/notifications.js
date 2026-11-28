@@ -8,9 +8,9 @@ async function notifySeller(orderId) {
     inFlight.add(orderId);
     try {
         await sendOrderNotification(await getOrder(orderId));
-        markOrderNotified(orderId);
+        await markOrderNotified(orderId);
     } catch (err) {
-        console.error(`Order ${orderId}: seller email failed, will retry:`, err.message);
+        console.error(`Order ${orderId}: seller notice failed, will retry:`, err.message);
     } finally {
         inFlight.delete(orderId);
     }

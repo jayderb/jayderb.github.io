@@ -54,6 +54,14 @@ const uploadLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+const imageLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 120,
+    message: { error: 'Too many requests. Try again in a minute.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 const upload = multer({
     storage: backend === 'firestore'
         ? multer.memoryStorage()
@@ -235,14 +243,17 @@ router.get('/products', route(async (req, res) => {
     res.json({ products });
 }));
 
-router.get('/images/:id', route(async (req, res) => {
-    if (!getImage) return res.status(404).json({ error: 'Image not found.' });
+function imageNotFound(res) {
+    res.set('Cache-Control', 'public, max-age=60');
+    return res.status(404).json({ error: 'Image not found.' });
+}
+
+router.get('/images/:id', imageLimiter, route(async (req, res) => {
+    if (!getImage) return imageNotFound(res);
     const id = String(req.params.id || '');
-    if (!/^[a-z0-9][a-z0-9_-]{7,79}$/i.test(id)) {
-        return res.status(404).json({ error: 'Image not found.' });
-    }
+    if (!/^[a-z0-9][a-z0-9_-]{7,79}$/i.test(id)) return imageNotFound(res);
     const image = await getImage(id);
-    if (!image) return res.status(404).json({ error: 'Image not found.' });
+    if (!image) return imageNotFound(res);
     const etag = `"${image.etag}"`;
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.set('ETag', etag);
