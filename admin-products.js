@@ -9,6 +9,10 @@
     let editingId = null;
     let slugTouched = false;
     let variants = [];
+    let query = '';
+    let statusFilter = 'all';
+    let categoryFilter = 'all';
+    let loaded = false;
 
     function esc(value) {
         return window.KTAdmin.esc(value);
@@ -49,17 +53,61 @@
         return { name: '', hex: '#cccccc', images: [] };
     }
 
+    function priceLabel(product) {
+        if (product.pricePrefix === 'K') return `K${Number(product.price).toLocaleString('en-US')}`;
+        return window.KTAdmin.formatZMW(product.price);
+    }
+
+    function stockLabel(product) {
+        if (product.availability === 'out_of_stock') return 'Sold out';
+        if (product.stock != null) return `${product.stock} in stock`;
+        const colours = (product.colors || []).length;
+        if (colours) return colours === 1 ? '1 colour' : `${colours} colours`;
+        return 'Stock unknown';
+    }
+
+    function thumb(product) {
+        const variantImage = product.variants && product.variants[0] && product.variants[0].images && product.variants[0].images[0];
+        const src = mediaUrl(product.image || variantImage || '');
+        if (src) return `<img src="${esc(src)}" alt="">`;
+        return `<span class="desk-thumb-fallback">${esc((product.name || '?').slice(0, 1))}</span>`;
+    }
+
     function renderList() {
         const list = $('productList');
         list.removeAttribute('aria-busy');
-        const shown = products.filter((product) => !product.archived);
-        list.innerHTML = shown.length
-            ? shown.map((product) => `
-                <button type="button" class="admin-product-row" data-id="${esc(product.id)}">
-                    <strong>${esc(product.name)}</strong>
-                    <small>${esc(product.published ? 'Published' : 'Draft')} · ${esc(product.pricePrefix === 'K' ? `K${Number(product.price).toLocaleString('en-US')}` : window.KTAdmin.formatZMW(product.price))}${product.featured ? ' · Featured' : ''}</small>
-                </button>`).join('')
-            : '<p class="admin-empty">No pieces yet.</p>';
+        const q = query.trim().toLowerCase();
+        const shown = products.filter((product) => {
+            if (product.archived) return false;
+            if (statusFilter === 'published' && !product.published) return false;
+            if (statusFilter === 'draft' && product.published) return false;
+            if (statusFilter === 'featured' && !product.featured) return false;
+            if (categoryFilter !== 'all' && product.category !== categoryFilter) return false;
+            if (!q) return true;
+            return `${product.name} ${product.category || ''} ${(product.colors || []).join(' ')}`.toLowerCase().includes(q);
+        });
+        if (!shown.length) {
+            const filtered = query || statusFilter !== 'all' || categoryFilter !== 'all';
+            list.innerHTML = `<div class="desk-empty">
+                <p class="desk-kicker">Catalogue</p>
+                <h2>${filtered ? 'Nothing matches' : 'No pieces yet'}</h2>
+                <p>${filtered
+                    ? 'Try another name, status or category.'
+                    : 'Add a shirt, trouser or jacket. It reaches the shop once you publish it.'}</p>
+            </div>`;
+            return;
+        }
+        list.innerHTML = `<div class="desk-table-wrap"><table class="desk-table">
+            <thead><tr><th>Piece</th><th>Price</th><th>Status</th><th>Stock</th><th></th></tr></thead>
+            <tbody>${shown.map((product) => `
+                <tr>
+                    <td><div class="desk-piece">${thumb(product)}<span><strong>${esc(product.name)}</strong><small>${esc(product.category || '')}${product.featured ? ' · Featured' : ''}</small></span></div></td>
+                    <td class="desk-num">${esc(priceLabel(product))}</td>
+                    <td><span class="desk-pill" data-status="${product.published ? 'published' : 'draft'}">${product.published ? 'Published' : 'Draft'}</span></td>
+                    <td>${esc(stockLabel(product))}</td>
+                    <td><button type="button" class="desk-row-btn" data-id="${esc(product.id)}">Edit</button></td>
+                </tr>`).join('')}</tbody>
+        </table></div>`;
     }
 
     function renderSizes(selected) {
@@ -168,6 +216,7 @@
             : [emptyVariant()];
         renderVariants();
         showMainPreview();
+        $('productForm').scrollIntoView({ block: 'nearest' });
     }
 
     function uploadNote(input, text) {
@@ -265,7 +314,7 @@
 
     async function load() {
         const list = $('productList');
-        if (list && !list.querySelector('.admin-product-row') && window.KTUX) {
+        if (list && !list.querySelector('table') && window.KTUX) {
             KTUX.fillSkeleton(list, 4, 'products', 'Loading pieces…');
         }
         const data = await window.KTAdmin.api('/admin/products');
@@ -274,6 +323,18 @@
         setAlert('');
     }
 
+    $('productSearch').addEventListener('input', () => {
+        query = $('productSearch').value;
+        renderList();
+    });
+    $('productStatusFilter').addEventListener('change', () => {
+        statusFilter = $('productStatusFilter').value;
+        renderList();
+    });
+    $('productCategoryFilter').addEventListener('change', () => {
+        categoryFilter = $('productCategoryFilter').value;
+        renderList();
+    });
     $('productNew').addEventListener('click', () => openForm(null));
     $('productCancel').addEventListener('click', () => {
         $('productForm').hidden = true;
@@ -451,15 +512,24 @@
     });
 
     async function boot() {
+        if (loaded) return;
+        loaded = true;
         try {
             await load();
         } catch (err) {
+            loaded = false;
             if (window.KTUX) KTUX.clearSkeleton($('productList'));
             setAlert(err.message);
             if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
         }
     }
 
-    if (window.KTAdmin && window.KTAdmin.ready) boot();
-    document.addEventListener('kt-admin-ready', boot);
+    document.addEventListener('kt-admin-view', (event) => {
+        if (event.detail === 'products') boot();
+    });
+    document.addEventListener('kt-admin-refresh', (event) => {
+        if (event.detail !== 'products') return;
+        loaded = false;
+        boot();
+    });
 })();

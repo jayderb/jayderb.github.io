@@ -14,6 +14,7 @@
     "seed": "node scripts/seed-products.js",
     "seed:orders": "node scripts/seed-orders.js",
     "test:orders": "node scripts/test-order-access.js",
+    "test:analytics": "node scripts/test-analytics.js",
     "migrate:firestore": "node scripts/migrate-firestore.js",
     "test:firestore": "npx -y firebase-tools@latest emulators:exec --only firestore --project krinttufwale-001 \"node scripts/test-firestore-flow.js\""
   },
