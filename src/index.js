@@ -11,7 +11,7 @@ const authRoute = require('./routes/auth');
 const { retryUnnotifiedOrders } = require('./notifications');
 const adminRoute = require('./routes/admin');
 const productsRoute = require('./routes/products');
-const { seedIfEmpty } = require('./products-seed');
+const { seedIfEmpty, retargetGroupThumbnails } = require('./products-seed');
 const { promoteExistingAdminEmails } = require('./db/database');
 const app = express();
 app.set('trust proxy', 1); // trust X-Forwarded-* headers (for rate limiting, etc.)
@@ -60,6 +60,8 @@ app.use('/api', productsRoute);
 try {
     const seeded = seedIfEmpty();
     if (seeded.inserted) console.log(`Seeded ${seeded.inserted} catalogue piece(s).`);
+    const retargeted = retargetGroupThumbnails();
+    if (retargeted) console.log(`Pointed ${retargeted} thumbnail(s) at the single-piece photograph.`);
 } catch (err) {
     console.error('Catalogue seed failed:', err);
 }

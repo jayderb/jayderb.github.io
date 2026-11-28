@@ -78,6 +78,65 @@ function productImageFor(product, color) {
     return product ? product.image : "";
 }
 
+/* Colours that have their own photograph. Pieces without
+   colorImages keep a single card image. */
+function colourVariants(product) {
+    const images = product && product.colorImages;
+    if (!images) return [];
+    const listed = (product.colors || []).filter((name) => images[name]);
+    const extra = Object.keys(images).filter((name) => images[name] && !listed.includes(name));
+    return listed.concat(extra);
+}
+
+function defaultColour(product) {
+    const names = colourVariants(product);
+    if (!names.length) return "";
+    const image = String((product && product.image) || "").replace(/^\.\//, "");
+    const match = names.find((name) => {
+        const src = String(product.colorImages[name] || "").replace(/^\.\//, "");
+        return src && (image === src || image.endsWith(src.split("/").pop()));
+    });
+    return match || names[0];
+}
+
+function colourQuery(href, colour) {
+    if (!colour) return href;
+    const [path, query] = String(href || "").split("?");
+    const params = new URLSearchParams(query || "");
+    params.set("colour", colour);
+    return `${path}?${params.toString()}`;
+}
+
+function colourFromLocation() {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("colour") || params.get("color") || "";
+}
+
+function swatchRow(product) {
+    const names = colourVariants(product);
+    if (names.length < 2) return "";
+    const selected = defaultColour(product);
+    const buttons = names.map((name) =>
+        '<button type="button" class="card-swatch" data-card-color="' + escapeHtml(name) + '" aria-pressed="' + (name === selected ? "true" : "false") + '" aria-label="' + escapeHtml(name) + '" title="' + escapeHtml(name) + '"><span style="--swatch-color:' + escapeHtml(swatchFor(product, name)) + '"></span></button>'
+    ).join("");
+    return '<div class="card-swatches" role="group" aria-label="Colours">' + buttons + "</div>";
+}
+
+function preloadColourImages(product) {
+    colourVariants(product).forEach((name) => {
+        const src = assetUrl(product.colorImages[name]);
+        if (!src) return;
+        const img = new Image();
+        img.decoding = "async";
+        img.src = src;
+    });
+}
+
+function cardThumb(product) {
+    const colour = defaultColour(product);
+    return colour ? productImageFor(product, colour) : product.image;
+}
+
 function swatchFor(product, color) {
     const known = { Black: "#171717", Cream: "#e8dfcf", Brown: "#79543a", Grey: "#858585", Green: "#536b4d" };
     if (product && product.swatches && product.swatches[color]) return product.swatches[color];
@@ -170,7 +229,11 @@ function renderShopGrid() {
     shopGrid.innerHTML = catalogue()
         .slice()
         .sort((a, b) => a.order - b.order)
-        .map(product => `
+        .map(product => {
+            const colour = defaultColour(product);
+            const thumb = cardThumb(product);
+            const href = colourQuery(productPageHref(product.id), colour);
+            return `
             <article
                 class="product-card"
                 data-category="${escapeHtml(product.category)}"
@@ -179,16 +242,17 @@ function renderShopGrid() {
                 data-product-id="${escapeHtml(product.id)}"
             >
 
+                <div class="product-media">
                 <a
-                    href="${productPageHref(product.id)}"
+                    href="${href}"
                     class="product-link"
                 >
 
                     <div class="product-image">
 
                         <img
-                            src="${assetUrl(product.image)}"
-                            alt="${escapeHtml(product.name)}"
+                            src="${assetUrl(thumb)}"
+                            alt="${escapeHtml(product.name)}${colour ? " in " + escapeHtml(colour) : ""}"
                             loading="lazy"
                         >
 
@@ -202,6 +266,8 @@ function renderShopGrid() {
                     </div>
 
                 </a>
+                ${swatchRow(product)}
+                </div>
 
 
                 <div class="product-details">
@@ -230,6 +296,7 @@ function renderShopGrid() {
                             type="button"
                             class="add-to-cart"
                             data-product-id="${escapeHtml(product.id)}"
+                            ${colour ? `data-variant-color="${escapeHtml(colour)}"` : ""}
                             aria-label="Add ${escapeHtml(product.name)} to cart"
                         >
                             Choose Options
@@ -240,8 +307,10 @@ function renderShopGrid() {
                 </div>
 
             </article>
-        `)
+        `;
+        })
         .join("");
+    catalogue().forEach(preloadColourImages);
 }
 
 
@@ -260,12 +329,18 @@ function renderHomeFeatured() {
         ordered.filter((product) => !product.featured)
     ).slice(0, 4);
 
-    homeFeaturedGrid.innerHTML = featuredProducts.map(product => `
-        <article class="home-product-card">
-            <a class="home-product-image" href="${productPageHref(product.id)}" aria-label="View ${escapeHtml(product.name)}">
-                <img src="${assetUrl(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy">
+    homeFeaturedGrid.innerHTML = featuredProducts.map(product => {
+        const colour = defaultColour(product);
+        const href = colourQuery(productPageHref(product.id), colour);
+        return `
+        <article class="home-product-card" data-product-id="${escapeHtml(product.id)}">
+            <div class="product-media">
+            <a class="home-product-image" href="${href}" aria-label="View ${escapeHtml(product.name)}">
+                <img src="${assetUrl(cardThumb(product))}" alt="${escapeHtml(product.name)}${colour ? " in " + escapeHtml(colour) : ""}" loading="lazy">
                 ${product.badge ? `<span class="home-product-badge">${escapeHtml(product.badge)}</span>` : ""}
             </a>
+            ${swatchRow(product)}
+            </div>
             <div class="home-product-info">
                 <div>
                     <h3>${escapeHtml(product.name)}</h3>
@@ -273,11 +348,13 @@ function renderHomeFeatured() {
                 </div>
                 <span>${escapeHtml(formatProductPrice(product))}</span>
             </div>
-            <a class="home-product-link" href="${productPageHref(product.id)}">
+            <a class="home-product-link" href="${href}">
                 View Piece <span aria-hidden="true">→</span>
             </a>
         </article>
-    `).join("");
+    `;
+    }).join("");
+    featuredProducts.forEach(preloadColourImages);
 }
 
 /* PRODUCT DETAIL — colour buttons swap the photograph and the
@@ -296,9 +373,10 @@ function updateVariantHint() {
     const complete = Boolean(detailState.size && detailState.color);
     if (sizeLabel) sizeLabel.textContent = detailState.size ? "— " + detailState.size : "";
     if (colorLabel) colorLabel.textContent = detailState.color ? "— " + detailState.color : "";
-    variantHint.textContent = soldOut
-        ? "This piece is sold out."
-        : (complete ? detailState.size + " · " + detailState.color + " selected." : "Choose your size and colour to continue.");
+    if (soldOut) variantHint.textContent = "This piece is sold out.";
+    else if (complete) variantHint.textContent = detailState.size + " · " + detailState.color + " selected.";
+    else if (detailState.color) variantHint.textContent = detailState.color + " selected. Choose your size to continue.";
+    else variantHint.textContent = "Choose your size and colour to continue.";
     detailButton.disabled = soldOut || !complete;
     detailButton.dataset.variantSize = detailState.size || "";
     detailButton.dataset.variantColor = detailState.color || "";
@@ -380,10 +458,24 @@ function renderProductDetail() {
         if (only) only.setAttribute("aria-pressed", "true");
     }
 
+    const requested = colourFromLocation();
+    const known = (product.colors || []).find((name) => name.toLowerCase() === requested.toLowerCase());
+    if (known && colorOptions) {
+        detailState.color = known;
+        const choice = [...colorOptions.querySelectorAll("[data-color]")].find((button) => button.dataset.color === known);
+        if (choice) choice.setAttribute("aria-pressed", "true");
+        const next = productImageFor(product, known);
+        if (productImage && next) {
+            productImage.src = assetUrl(next);
+            productImage.alt = product.name + " in " + known;
+        }
+    }
+
     if (sizeGroup) sizeGroup.hidden = !product.sizes || !product.sizes.length;
     if (colorGroup) colorGroup.hidden = !product.colors || !product.colors.length;
     updateVariantHint();
     productDetail.hidden = false;
+    preloadColourImages(product);
 }
 
 function bindProductDetail() {
@@ -1186,6 +1278,20 @@ if (sortSelect && productsGrid) {
 
 }
 
+document.addEventListener("click", (event) => {
+    const swatch = event.target.closest("[data-card-color]");
+    if (!swatch) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const card = swatch.closest("article");
+    if (!card || typeof getProductById !== "function") return;
+    const productId = card.dataset.productId || card.dataset.collectionProduct;
+    const product = getProductById(productId);
+    const colour = swatch.dataset.cardColor;
+    if (!product || !colour) return;
+    applyCardColour(card, product, colour);
+});
+
 document.addEventListener('click', (e) => {
     const btn = e.target.closest('.add-to-cart');
     if (!btn) return;
@@ -1223,17 +1329,76 @@ document.addEventListener('click', (e) => {
         }, 2000);
 });
 
+function placeCardSwatches(card, product) {
+    const html = swatchRow(product);
+    const existing = card.querySelector(".card-swatches");
+    if (!html) {
+        if (existing) existing.remove();
+        return;
+    }
+    if (existing) {
+        existing.outerHTML = html;
+        return;
+    }
+    const imageLink = card.querySelector("a.product-link, a.collection-media-link, a.home-product-image");
+    if (imageLink) imageLink.insertAdjacentHTML("afterend", html);
+    else card.insertAdjacentHTML("beforeend", html);
+}
+
+function fadeToImage(image, src, alt) {
+    if (!image || !src) return;
+    const nextSrc = assetUrl(src);
+    const plain = (value) => String(value || "").replace(/^\.\//, "").replace(/^\//, "");
+    if (plain(image.getAttribute("src")) === plain(nextSrc)) {
+        image.alt = alt;
+        return;
+    }
+    const reveal = () => {
+        image.src = nextSrc;
+        image.alt = alt;
+        image.classList.remove("is-fading");
+    };
+    image.classList.add("is-fading");
+    const preload = new Image();
+    preload.onload = () => {
+        window.setTimeout(reveal, 120);
+    };
+    preload.onerror = reveal;
+    preload.src = nextSrc;
+    window.setTimeout(reveal, 280);
+}
+
+function applyCardColour(card, product, colour) {
+    const src = productImageFor(product, colour) || product.image;
+    const image = card.querySelector("img");
+    fadeToImage(image, src, product.name + (colour ? " in " + colour : ""));
+    card.querySelectorAll("a.product-link, a.home-product-image, a.home-product-link, a.collection-media-link, a.collection-shop-link").forEach((link) => {
+        const href = link.getAttribute("href") || "";
+        link.setAttribute("href", colourQuery(href.split("?")[0], colour));
+    });
+    const button = card.querySelector(".add-to-cart");
+    if (button && colour) button.dataset.variantColor = colour;
+    card.querySelectorAll("[data-card-color]").forEach((swatch) => {
+        swatch.setAttribute("aria-pressed", String(swatch.dataset.cardColor === colour));
+    });
+}
+
 function renderCollectionSlots() {
     document.querySelectorAll("[data-collection-product]").forEach((card) => {
         const product = typeof getProductById === "function"
             ? getProductById(card.getAttribute("data-collection-product"))
             : null;
         if (!product) return;
+        const colour = defaultColour(product);
         const image = card.querySelector("img");
+        const thumb = cardThumb(product);
         if (image) {
-            image.src = assetUrl(product.image);
-            image.alt = product.name;
+            image.src = assetUrl(thumb);
+            image.alt = product.name + (colour ? " in " + colour : "");
         }
+        placeCardSwatches(card, product);
+        if (colour) applyCardColour(card, product, colour);
+        preloadColourImages(product);
         const title = card.querySelector("h3");
         if (title) title.textContent = product.name;
         const price = card.querySelector(".collection-product-info p");

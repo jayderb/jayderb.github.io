@@ -8,7 +8,9 @@
 */
 
 require('dotenv').config();
-const { seedMissing } = require('../src/products-seed');
+const { seedMissing, retargetGroupThumbnails } = require('../src/products-seed');
 
 const result = seedMissing();
+const retargeted = retargetGroupThumbnails();
 console.log(`Inserted ${result.inserted} piece(s). Catalogue now has ${result.total}.`);
+if (retargeted) console.log(`Pointed ${retargeted} thumbnail(s) at the single-piece photograph.`);

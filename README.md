@@ -177,7 +177,7 @@ npm run seed
 
 Images uploaded in the desk are stored in `data/uploads` and served at `/api/media/…`. On Render’s free disk those files disappear when the service restarts. The Cropped Jacket photographs are files in `images/products/cropped-jacket/` and ship with the site.
 
-`npm run seo` writes the static `/pieces/` pages, sitemap, JSON-LD and `llms.txt` from `products.js`. Saving a piece in the desk does **not** rewrite those files. After catalogue edits that should be in search results, with the API running:
+`npm run seo` writes the static `/pieces/` pages, sitemap, JSON-LD and `llms.txt` from `products.js`. It also adds `?v=` to each local CSS and JS link, from a short hash of that file. Firebase Hosting keeps those files for about an hour, so run `npm run seo` after a stylesheet or script edit and deploy Hosting again. Otherwise a visitor can keep the previous file. Saving a piece in the desk does **not** rewrite those files. After catalogue edits that should be in search results, with the API running:
 
 ```bash
 npm run seo:live

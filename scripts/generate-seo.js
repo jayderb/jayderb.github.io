@@ -10,9 +10,14 @@
    - per-page <title>, canonical, Open Graph, Twitter, JSON-LD
    - a crawlable shop grid, home selection, header and FAQ
 
-   Re-run after a price, product or domain change:
+   Re-run after a price, product, stylesheet, script, or domain change:
 
      npm run seo
+
+   Stylesheet and script links get ?v=<10-char hash of that file>.
+   Firebase Hosting caches those files, so a deploy only fetches
+   the new copy when this stamp changes. Run npm run seo before
+   you deploy Hosting after editing CSS or JS.
 
    Host note: canonical URLs are absolute, from site.config.json
    siteUrl. Page assets use root paths (/style.css), so the site
@@ -22,6 +27,7 @@
    llms.txt, site.webmanifest or pieces/*.html by hand.
    ============================================================ */
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -648,12 +654,54 @@ function productRedirectScript(products) {
     return `<script>
 (function () {
   var ids = ${ids};
-  var id = new URLSearchParams(location.search).get("id");
+  var params = new URLSearchParams(location.search);
+  var id = params.get("id");
   if (!id || ids.indexOf(id) === -1) return;
   if (!/\\/product\\.html$/.test(location.pathname)) return;
-  location.replace("/pieces/" + encodeURIComponent(id) + ".html");
+  var colour = params.get("colour") || params.get("color");
+  var target = "/pieces/" + encodeURIComponent(id) + ".html";
+  if (colour) target += "?colour=" + encodeURIComponent(colour);
+  location.replace(target);
 })();
 </script>`;
+}
+
+const LOCAL_ASSETS = [
+    "style.css",
+    "products.css",
+    "storefront-redesign.css",
+    "header.js",
+    "config.js",
+    "products.js",
+    "catalog.js",
+    "cart.js",
+    "auth.js",
+    "script.js",
+    "admin.js",
+    "admin-products.js",
+    "delivery-map.js",
+    "password-rules.js",
+    "password-reset.js",
+];
+
+const assetVersions = new Map(LOCAL_ASSETS.map((file) => {
+    const full = path.join(root, file);
+    if (!fs.existsSync(full)) return [file, ""];
+    const hash = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex").slice(0, 10);
+    return [file, hash];
+}));
+
+/* Stamp local CSS and JS links so a changed file is a new URL.
+   CDN links are left alone. An existing ?v= is replaced. */
+function stampAssets(html) {
+    return html.replace(
+        /(\s(?:href|src)=)(["'])(\/?)((?:[\w.-]+\/)*)([\w.-]+\.(?:css|js))(?:\?[^"']*)?\2/gi,
+        (match, attr, quote, slash, dir, file) => {
+            const version = assetVersions.get(file);
+            if (!version) return match;
+            return `${attr}${quote}${slash}${dir}${file}?v=${version}${quote}`;
+        }
+    );
 }
 
 function headerHtml(activeFile) {
@@ -1071,7 +1119,7 @@ function writeProducts(products) {
         if (name.endsWith(".html") && !keep.has(name)) fs.unlinkSync(path.join(dir, name));
     }
     for (const product of products) {
-        fs.writeFileSync(path.join(dir, `${product.id}.html`), productPage(product));
+        fs.writeFileSync(path.join(dir, `${product.id}.html`), stampAssets(productPage(product)));
     }
 }
 
@@ -1222,6 +1270,7 @@ function updatePages(products) {
             html = replaceMarked(html, "faq-body", faqBody(products));
         }
         html = patchHelpLinks(html);
+        html = stampAssets(html);
         fs.writeFileSync(file, html);
     }
 }
@@ -1232,6 +1281,7 @@ function validate(products) {
     function walk(dir) {
         for (const name of fs.readdirSync(dir)) {
             if (name === "node_modules" || name === "src" || name === "images" || name === ".git") continue;
+            if (/^google[a-z0-9]+\.html$/i.test(name)) continue;
             const full = path.join(dir, name);
             if (fs.statSync(full).isDirectory()) walk(full);
             else if (name.endsWith(".html")) htmlFiles.push(full);
@@ -1272,6 +1322,14 @@ function validate(products) {
         if (!llms.includes(product.name)) errors.push(`llms.txt missing ${product.name}`);
     }
     if (!llms.includes("Not published yet")) errors.push("llms.txt missing the placeholder section");
+    const home = fs.readFileSync(path.join(root, "index.html"), "utf8");
+    if (!/storefront-redesign\.css\?v=[0-9a-f]{10}/.test(home)) {
+        errors.push("index.html is missing the storefront-redesign.css cache stamp");
+    }
+    const jacket = fs.readFileSync(path.join(root, "pieces", "cropped-jacket.html"), "utf8");
+    if (jacket.includes("cropped-jacket/hero.webp")) {
+        errors.push("cropped-jacket page still uses the group photograph as its image");
+    }
     if (errors.length) {
         console.error(errors.join("\n"));
         process.exit(1);
