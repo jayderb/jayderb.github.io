@@ -24,12 +24,12 @@ const PRODUCTS = [
     { id: "cropped-jacket", name: "The Cropped Jacket", category: "outerwear", priceZmw: 200, sizes: ["S", "M", "L", "XL"], colors: ["Coral", "Onyx", "Lime", "Sage", "Khaki"] },
 ];
 
-function getProductById(id) {
+async function getProductById(id) {
     try {
         const { getOrderProduct } = require("./db/products");
         // A missing, unpublished, or archived row is not sellable.
         // The static list is only used when the database itself cannot be read.
-        return getOrderProduct(id) || null;
+        return (await getOrderProduct(id)) || null;
     } catch (err) {
         return PRODUCTS.find((product) => product.id === id) || null;
     }

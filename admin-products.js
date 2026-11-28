@@ -183,9 +183,60 @@
         note.hidden = !text;
     }
 
+    const MAX_UPLOAD_BYTES = 300 * 1024;
+
+    function compressImage(file) {
+        return new Promise((resolve, reject) => {
+            if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type || '')) {
+                reject(new Error('Upload a JPG, PNG or WebP image.'));
+                return;
+            }
+            const img = new Image();
+            const url = URL.createObjectURL(file);
+            img.onload = () => {
+                const edge = Math.max(img.width, img.height) || 1;
+                const scale = Math.min(1, 1200 / edge);
+                const width = Math.max(1, Math.round(img.width * scale));
+                const height = Math.max(1, Math.round(img.height * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                URL.revokeObjectURL(url);
+                const qualities = [0.82, 0.7, 0.58, 0.46, 0.34];
+                const tryQuality = (index) => {
+                    canvas.toBlob((blob) => {
+                        if (!blob) {
+                            if (file.size <= MAX_UPLOAD_BYTES) resolve(file);
+                            else reject(new Error('Could not compress that image under 300 KB.'));
+                            return;
+                        }
+                        if (blob.size <= MAX_UPLOAD_BYTES) {
+                            resolve(new File([blob], 'photo.webp', { type: 'image/webp' }));
+                            return;
+                        }
+                        if (index === qualities.length - 1) {
+                            reject(new Error('That photo is still larger than 300 KB. Try a smaller image.'));
+                            return;
+                        }
+                        tryQuality(index + 1);
+                    }, 'image/webp', qualities[index]);
+                };
+                tryQuality(0);
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error('Could not read that image.'));
+            };
+            img.src = url;
+        });
+    }
+
     async function uploadFile(file, input) {
+        uploadNote(input, 'Preparing image…');
+        const prepared = await compressImage(file);
         const body = new FormData();
-        body.append('image', file);
+        body.append('image', prepared, prepared.name || 'photo.webp');
         const token = sessionStorage.getItem('kt_admin_token') || sessionStorage.getItem('kt_token') || '';
         const headers = token ? { Authorization: `Bearer ${token}` } : {};
         uploadNote(input, 'Uploading…');

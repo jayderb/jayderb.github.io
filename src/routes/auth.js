@@ -27,6 +27,7 @@ const {
 const { sendPasswordReset } = require('../mailer');
 const { signToken } = require('../auth');
 const { requireAuth } = require('../middleware/requireAuth');
+const { route } = require('../http');
 
 const router = express.Router();
 
@@ -95,7 +96,7 @@ function publicUser(row) {
     };
 }
 
-router.post('/auth/signup', signupLimiter, async (req, res) => {
+router.post('/auth/signup', signupLimiter, route(async (req, res) => {
     const { errors, data } = validateSignup(req.body);
 
     if (Object.keys(errors).length > 0) {
@@ -118,7 +119,7 @@ router.post('/auth/signup', signupLimiter, async (req, res) => {
 
     let userId;
     try {
-        userId = createUser({
+        userId = await createUser({
             name: data.name,
             email: data.email,
             phone: data.phone,
@@ -139,13 +140,13 @@ router.post('/auth/signup', signupLimiter, async (req, res) => {
         return res.status(500).json({ error: 'Could not create your account. Please try again.' });
     }
 
-    const user = getUserById(userId);
+    const user = await getUserById(userId);
     const token = signToken(user);
 
     return res.status(201).json({ success: true, token, user: publicUser(user) });
-});
+}));
 
-router.post('/auth/login', loginLimiter, async (req, res) => {
+router.post('/auth/login', loginLimiter, route(async (req, res) => {
     const email = (req.body.email || '').trim().toLowerCase();
     const password = typeof req.body.password === 'string' ? req.body.password : '';
 
@@ -153,7 +154,7 @@ router.post('/auth/login', loginLimiter, async (req, res) => {
         return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const user = getUserByEmail(email);
+    const user = await getUserByEmail(email);
 
     // Always run a bcrypt comparison so response timing is the same
     // whether or not the account exists
@@ -176,20 +177,20 @@ router.post('/auth/login', loginLimiter, async (req, res) => {
     const token = signToken(user);
 
     return res.json({ success: true, token, user: publicUser(user) });
-});
+}));
 
-router.get('/auth/me', requireAuth, (req, res) => {
-    const user = getUserById(req.user.id);
+router.get('/auth/me', requireAuth, route(async (req, res) => {
+    const user = await getUserById(req.user.id);
 
     if (!user) {
         return res.status(401).json({ error: 'Account no longer exists.' });
     }
 
     return res.json({ user: publicUser(user) });
-});
+}));
 
-router.patch('/auth/me', requireAuth, (req, res) => {
-    const current = getUserById(req.user.id);
+router.patch('/auth/me', requireAuth, route(async (req, res) => {
+    const current = await getUserById(req.user.id);
     if (!current) {
         return res.status(401).json({ error: 'Account no longer exists.' });
     }
@@ -216,14 +217,14 @@ router.patch('/auth/me', requireAuth, (req, res) => {
         return res.status(400).json({ error: 'Validation failed', details: errors });
     }
 
-    updateUserProfile(current.id, {
+    await updateUserProfile(current.id, {
         name,
         phone: phone || null,
         deliveryAddress: deliveryAddress || null,
     });
 
-    return res.json({ user: publicUser(getUserById(current.id)) });
-});
+    return res.json({ user: publicUser(await getUserById(current.id)) });
+}));
 
 /* ------------------------------------------------------------
    Forgot / reset password
@@ -259,18 +260,18 @@ function frontendUrl() {
 
 const INVALID_LINK = 'This reset link is invalid or has expired. Please request a new one.';
 
-router.post('/auth/forgot-password', forgotLimiter, (req, res) => {
+router.post('/auth/forgot-password', forgotLimiter, route(async (req, res) => {
     const email = (req.body.email || '').trim().toLowerCase();
 
     if (!email || !EMAIL_REGEX.test(email)) {
         return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
 
-    const user = getUserByEmail(email);
+    const user = await getUserByEmail(email);
 
     if (user) {
         const token = crypto.randomBytes(32).toString('hex');
-        createPasswordReset(user.id, sha256(token));
+        await createPasswordReset(user.id, sha256(token));
 
         const link = `${frontendUrl()}/reset-password.html#token=${token}`;
 
@@ -284,9 +285,9 @@ router.post('/auth/forgot-password', forgotLimiter, (req, res) => {
         success: true,
         message: 'If an account exists for that email, we have sent a link to reset the password.',
     });
-});
+}));
 
-router.post('/auth/reset-password', resetLimiter, async (req, res) => {
+router.post('/auth/reset-password', resetLimiter, route(async (req, res) => {
     const token = typeof req.body.token === 'string' ? req.body.token.trim() : '';
     const password = typeof req.body.password === 'string' ? req.body.password : '';
 
@@ -294,10 +295,11 @@ router.post('/auth/reset-password', resetLimiter, async (req, res) => {
         return res.status(400).json({ error: INVALID_LINK });
     }
 
-    const reset = getValidPasswordReset(sha256(token));
+    const reset = await getValidPasswordReset(sha256(token));
+    if (!reset) return res.status(400).json({ error: INVALID_LINK });
 
     // The same rules as sign-up, including "no name or email inside the password"
-    const account = getUserById(reset.user_id);
+    const account = await getUserById(reset.user_id);
     const passwordError = checkPasswordRules(password, {
         name: account && account.name,
         email: account && account.email,
@@ -324,9 +326,9 @@ router.post('/auth/reset-password', resetLimiter, async (req, res) => {
         return res.status(500).json({ error: 'Could not reset your password. Please try again.' });
     }
 
-    completePasswordReset(reset.user_id, passwordHash);
+    await completePasswordReset(reset.user_id, passwordHash);
 
     return res.json({ success: true, message: 'Your password has been reset. You can now sign in.' });
-});
+}));
 
 module.exports = router;

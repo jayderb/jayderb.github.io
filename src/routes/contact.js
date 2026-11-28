@@ -2,6 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { insertMessage, markEmailed } = require('../db/database');
 const { sendContactNotification } = require('../mailer');
+const { route } = require('../http');
 
 const router = express.Router();
 
@@ -38,7 +39,7 @@ function validateContactBody(body) {
     return { errors, data: { name, email, subject, message } };
 }
 
-router.post('/contact', contactLimiter, async (req, res) => {
+router.post('/contact', contactLimiter, route(async (req, res) => {
     const { errors, data } = validateContactBody(req.body);
 
     if (Object.keys(errors).length > 0) {
@@ -47,7 +48,7 @@ router.post('/contact', contactLimiter, async (req, res) => {
 
     let messageId;
     try {
-        messageId = insertMessage(data);
+        messageId = await insertMessage(data);
     } catch (err) {
         console.error('DB insert failed:', err);
         return res.status(500).json({ error: 'Could not save your message. Please try again.' });
@@ -55,7 +56,7 @@ router.post('/contact', contactLimiter, async (req, res) => {
 
     try {
         await sendContactNotification(data);
-        markEmailed(messageId);
+        await markEmailed(messageId);
     } catch (err) {
         // The message is already saved, so we don't fail the request over email issues —
         // just log it so it can be checked/resent manually if needed.
@@ -63,6 +64,6 @@ router.post('/contact', contactLimiter, async (req, res) => {
     }
 
     return res.status(201).json({ success: true, message: "Thanks — we've received your message." });
-});
+}));
 
 module.exports = router;

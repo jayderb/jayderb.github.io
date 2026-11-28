@@ -7,7 +7,7 @@ async function notifySeller(orderId) {
     if (inFlight.has(orderId)) return;   // stops the retry sweep double-sending
     inFlight.add(orderId);
     try {
-        await sendOrderNotification(getOrder(orderId));
+        await sendOrderNotification(await getOrder(orderId));
         markOrderNotified(orderId);
     } catch (err) {
         console.error(`Order ${orderId}: seller email failed, will retry:`, err.message);
@@ -18,7 +18,7 @@ async function notifySeller(orderId) {
 
 async function retryUnnotifiedOrders() {
     try {
-        for (const id of getUnnotifiedOrderIds()) await notifySeller(id);
+        for (const id of await getUnnotifiedOrderIds()) await notifySeller(id);
     } catch (err) {
         console.error('Order notification sweep failed:', err.message);
     }

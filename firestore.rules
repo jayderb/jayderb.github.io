@@ -1,117 +1,32 @@
 rules_version = '2';
 
 // ===============================================================
-// Prototype Security Rules
+// Server-only data. Prototype rules — review before deploying.
 // ===============================================================
 //
-// Review these before deploying. They are not deployed from this repo.
-// The live seller desk writes the SQLite catalogue through the API,
-// which checks the same admin allowlist on the server. These rules are
-// the matching policy for Firestore, for when that database is enabled.
+// The shop does not read Firestore. Accounts, orders, the catalogue,
+// contact messages, password-reset tokens and uploaded images are
+// written by the Render API with the Firebase Admin SDK. The Admin
+// SDK bypasses these rules. Nothing in the browser is granted access.
 //
-// Assumed data model
+// Collections
+//   users/{id}
+//   user_emails/{email}
+//   orders/{id}
+//   order_status_history/{id}
+//   products/{slug}
+//   contact_messages/{id}
+//   password_resets/{tokenHash}
+//   images/{id}
+//   images/{id}/chunks/{index}
+//   meta/{doc}
 //
-// Collection: products/{slug}
-//   name: string (2–80)
-//   slug: string, matches the document id, ^[a-z0-9]+(-[a-z0-9]+)*$
-//   description: string (0–2000)
-//   price: int, kwacha, 0–10000000
-//   compareAt: int or null, higher than price when set
-//   pricePrefix: '' or 'K'
-//   category: shirts | trousers | outerwear | knitwear | accessories
-//   collection: string (0–40)
-//   fit: string (0–80)
-//   badge: string (0–24)
-//   image: string (0–240)
-//   colors: list (0–20) of colour maps
-//   sizes: list (0–12) of strings
-//   stock: int or null
-//   availability: unknown | in_stock | out_of_stock
-//   featured: bool
-//   published: bool
-//   archived: bool
-//   order: int 0–9999
-//
-// Collection: admins/{uid}
-//   email: string
-//   Written only from the Firebase console or the Admin SDK.
-//   A signed-in user may read their own document, so the client can
-//   tell whether this account is on the allowlist.
-//
-// Queries these rules allow
-//   - get products/{slug} when the piece is published and not archived,
-//     or when the caller is an admin
-//   - list products where published == true && archived == false
-//   - list/get every product when the caller is an admin
-//
-// Admin means Firebase Auth custom claim { admin: true }
-// OR an admins/{request.auth.uid} document.
+// An earlier draft of this file let a signed-in admin edit products
+// from the client. That path is not used. The seller desk talks to
+// the API, which is what checks is_admin and ADMIN_PASSWORD.
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function signedIn() {
-      return request.auth != null;
-    }
-
-    function isAdmin() {
-      return signedIn() && (
-        request.auth.token.admin == true ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
-    }
-
-    function isValidProduct(data, slug) {
-      return data.keys().hasOnly([
-          'name', 'slug', 'description', 'price', 'compareAt', 'pricePrefix',
-          'category', 'collection', 'fit', 'badge', 'image', 'colors', 'sizes',
-          'stock', 'availability', 'featured', 'published', 'archived', 'order'
-        ])
-        && data.keys().hasAll([
-          'name', 'slug', 'description', 'price', 'category', 'colors', 'sizes',
-          'availability', 'featured', 'published', 'archived', 'order'
-        ])
-        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
-        && data.slug is string && data.slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
-        && data.slug == slug
-        && data.description is string && data.description.size() <= 2000
-        && data.price is int && data.price >= 0 && data.price <= 10000000
-        && (!('compareAt' in data) || data.compareAt == null || (data.compareAt is int && data.compareAt > data.price && data.compareAt <= 10000000))
-        && (!('pricePrefix' in data) || data.pricePrefix == '' || data.pricePrefix == 'K')
-        && data.category in ['shirts', 'trousers', 'outerwear', 'knitwear', 'accessories']
-        && (!('collection' in data) || (data.collection is string && data.collection.size() <= 40))
-        && (!('fit' in data) || (data.fit is string && data.fit.size() <= 80))
-        && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
-        && (!('image' in data) || (data.image is string && data.image.size() <= 240))
-        && data.colors is list && data.colors.size() <= 20
-        && data.sizes is list && data.sizes.size() <= 12
-        && (!('stock' in data) || data.stock == null || (data.stock is int && data.stock >= 0 && data.stock <= 100000))
-        && data.availability in ['unknown', 'in_stock', 'out_of_stock']
-        && data.featured is bool
-        && data.published is bool
-        && data.archived is bool
-        && data.order is int && data.order >= 0 && data.order <= 9999
-        && (!data.published || (data.image is string && data.image.size() > 0 && data.colors.size() > 0 && data.sizes.size() > 0));
-    }
-
-    match /products/{slug} {
-      allow get: if isAdmin()
-        || (resource.data.published == true && resource.data.archived == false);
-      allow list: if isAdmin()
-        || (resource.data.published == true && resource.data.archived == false);
-      allow create: if isAdmin() && isValidProduct(request.resource.data, slug);
-      allow update: if isAdmin()
-        && isValidProduct(request.resource.data, slug)
-        && request.resource.data.slug == resource.data.slug;
-      allow delete: if isAdmin();
-    }
-
-    match /admins/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list: if false;
-      allow create, update, delete: if false;
-    }
-
     match /{document=**} {
       allow read, write: if false;
     }

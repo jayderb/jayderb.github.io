@@ -12,7 +12,7 @@ const { retryUnnotifiedOrders } = require('./notifications');
 const adminRoute = require('./routes/admin');
 const productsRoute = require('./routes/products');
 const { seedIfEmpty, retargetGroupThumbnails } = require('./products-seed');
-const { promoteExistingAdminEmails } = require('./db/database');
+const { promoteExistingAdminEmails, backfillPlacedHistory } = require('./db/database');
 const app = express();
 app.set('trust proxy', 1); // trust X-Forwarded-* headers (for rate limiting, etc.)
 app.disable('x-powered-by'); // don't reveal the backend framework
@@ -57,27 +57,37 @@ app.use('/api', ordersRoute);
 app.use('/api', adminRoute);
 app.use('/api', productsRoute);
 
-try {
-    const seeded = seedIfEmpty();
-    if (seeded.inserted) console.log(`Seeded ${seeded.inserted} catalogue piece(s).`);
-    const retargeted = retargetGroupThumbnails();
-    if (retargeted) console.log(`Pointed ${retargeted} thumbnail(s) at the single-piece photograph.`);
-} catch (err) {
-    console.error('Catalogue seed failed:', err);
-}
-try {
-    promoteExistingAdminEmails();
-} catch (err) {
-    console.error('Admin allowlist check failed:', err);
-}
 // Fallback error handler (e.g. CORS rejection, JSON parse errors)
 app.use((err, req, res, next) => {
     console.error(err);
     res.status(err.status || 500).json({ error: err.message || 'Something went wrong.' });
 });
 
-app.listen(PORT, () => {
-    console.log(`Krint Tufwale backend running on port ${PORT}`);
-    retryUnnotifiedOrders();                              // catch anything missed while offline
-    setInterval(retryUnnotifiedOrders, 10 * 60 * 1000);   // and retry every 10 minutes
-});
+async function boot() {
+    try {
+        await backfillPlacedHistory();
+    } catch (err) {
+        console.error('Order history backfill failed:', err);
+    }
+    try {
+        const seeded = await seedIfEmpty();
+        if (seeded.inserted) console.log(`Seeded ${seeded.inserted} catalogue piece(s).`);
+        const retargeted = await retargetGroupThumbnails();
+        if (retargeted) console.log(`Pointed ${retargeted} thumbnail(s) at the single-piece photograph.`);
+    } catch (err) {
+        console.error('Catalogue seed failed:', err);
+    }
+    try {
+        await promoteExistingAdminEmails();
+    } catch (err) {
+        console.error('Admin allowlist check failed:', err);
+    }
+
+    app.listen(PORT, () => {
+        console.log(`Krint Tufwale backend running on port ${PORT}`);
+        retryUnnotifiedOrders();                              // catch anything missed while offline
+        setInterval(retryUnnotifiedOrders, 10 * 60 * 1000);   // and retry every 10 minutes
+    });
+}
+
+boot();

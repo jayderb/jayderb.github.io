@@ -16,6 +16,8 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const multer = require('multer');
 const { requireAdmin } = require('../middleware/requireAdmin');
+const { backend } = require('../db/backend');
+const { route } = require('../http');
 const {
     toStorefront,
     getProductRow,
@@ -24,6 +26,9 @@ const {
     archiveProduct,
     deleteProduct,
 } = require('../db/products');
+const { saveImage, getImage } = backend === 'firestore'
+    ? require('../db/firestore-store')
+    : { saveImage: null, getImage: null };
 
 const router = express.Router();
 
@@ -31,7 +36,7 @@ const CATEGORIES = ['shirts', 'trousers', 'outerwear', 'knitwear', 'accessories'
 const AVAILABILITY = ['unknown', 'in_stock', 'out_of_stock'];
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const IMAGE_PATH = /^(?:images\/products\/[a-z0-9][a-z0-9./_-]*\.(?:webp|jpe?g|png)|\/api\/media\/[a-z0-9][a-z0-9._-]*\.(?:webp|jpe?g|png))$/i;
+const IMAGE_PATH = /^(?:images\/products\/[a-z0-9][a-z0-9./_-]*\.(?:webp|jpe?g|png)|\/api\/media\/[a-z0-9][a-z0-9._-]*\.(?:webp|jpe?g|png)|\/api\/images\/[a-z0-9][a-z0-9_-]{7,79})$/i;
 
 const uploadDir = path.join(__dirname, '..', '..', 'data', 'uploads');
 
@@ -50,17 +55,19 @@ const uploadLimiter = rateLimit({
 });
 
 const upload = multer({
-    storage: multer.diskStorage({
-        destination: (req, file, cb) => {
-            fs.mkdirSync(uploadDir, { recursive: true });
-            cb(null, uploadDir);
-        },
-        filename: (req, file, cb) => {
-            const ext = MIME_EXT[file.mimetype] || '.img';
-            cb(null, `${Date.now().toString(36)}-${crypto.randomBytes(6).toString('hex')}${ext}`);
-        },
-    }),
-    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    storage: backend === 'firestore'
+        ? multer.memoryStorage()
+        : multer.diskStorage({
+            destination: (req, file, cb) => {
+                fs.mkdirSync(uploadDir, { recursive: true });
+                cb(null, uploadDir);
+            },
+            filename: (req, file, cb) => {
+                const ext = MIME_EXT[file.mimetype] || '.img';
+                cb(null, `${Date.now().toString(36)}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+            },
+        }),
+    limits: { fileSize: backend === 'firestore' ? 300 * 1024 : 5 * 1024 * 1024, files: 1 },
     fileFilter: (req, file, cb) => {
         if (!MIME_EXT[file.mimetype]) {
             const error = new Error('Upload a JPG, PNG or WebP image.');
@@ -222,62 +229,91 @@ function sendValidation(res, errors) {
     return res.status(400).json({ error: first, details: errors });
 }
 
-router.get('/products', (req, res) => {
-    const products = listProductRows({ publishedOnly: true }).map(toStorefront);
+router.get('/products', route(async (req, res) => {
+    const products = (await listProductRows({ publishedOnly: true })).map(toStorefront);
     res.set('Cache-Control', 'no-cache');
     res.json({ products });
-});
+}));
 
-router.get('/admin/products', requireAdmin, (req, res) => {
+router.get('/images/:id', route(async (req, res) => {
+    if (!getImage) return res.status(404).json({ error: 'Image not found.' });
+    const id = String(req.params.id || '');
+    if (!/^[a-z0-9][a-z0-9_-]{7,79}$/i.test(id)) {
+        return res.status(404).json({ error: 'Image not found.' });
+    }
+    const image = await getImage(id);
+    if (!image) return res.status(404).json({ error: 'Image not found.' });
+    const etag = `"${image.etag}"`;
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('ETag', etag);
+    res.set('Content-Type', image.contentType || 'application/octet-stream');
+    res.set('X-Content-Type-Options', 'nosniff');
+    const offered = String(req.headers['if-none-match'] || '')
+        .split(',')
+        .map((part) => part.trim());
+    if (offered.includes(etag)) return res.status(304).end();
+    return res.send(image.buffer);
+}));
+
+router.get('/admin/products', requireAdmin, route(async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ products: listProductRows().map(toStorefront) });
-});
+    res.json({ products: (await listProductRows()).map(toStorefront) });
+}));
 
-router.post('/admin/products', requireAdmin, (req, res) => {
+router.post('/admin/products', requireAdmin, route(async (req, res) => {
     const { errors, data } = validateProduct(req.body);
     if (Object.keys(errors).length) return sendValidation(res, errors);
-    if (getProductRow(data.id)) {
+    if (await getProductRow(data.id)) {
         return res.status(409).json({ error: 'A piece with this slug already exists.', details: { slug: 'This slug is already used.' } });
     }
-    const row = writeProduct(data);
+    const row = await writeProduct(data);
     return res.status(201).json({ product: toStorefront(row) });
-});
+}));
 
-router.put('/admin/products/:id', requireAdmin, (req, res) => {
+router.put('/admin/products/:id', requireAdmin, route(async (req, res) => {
     const currentId = String(req.params.id || '');
-    if (!getProductRow(currentId)) {
+    if (!await getProductRow(currentId)) {
         return res.status(404).json({ error: 'That piece is not in the catalogue.' });
     }
     const { errors, data } = validateProduct(req.body);
     if (Object.keys(errors).length) return sendValidation(res, errors);
-    if (data.id !== currentId && getProductRow(data.id)) {
+    if (data.id !== currentId && await getProductRow(data.id)) {
         return res.status(409).json({ error: 'A piece with this slug already exists.', details: { slug: 'This slug is already used.' } });
     }
-    const row = writeProduct(data, currentId);
+    const row = await writeProduct(data, currentId);
     return res.json({ product: toStorefront(row) });
-});
+}));
 
-router.delete('/admin/products/:id', requireAdmin, (req, res) => {
+router.delete('/admin/products/:id', requireAdmin, route(async (req, res) => {
     const id = String(req.params.id || '');
-    if (!getProductRow(id)) return res.status(404).json({ error: 'That piece is not in the catalogue.' });
+    if (!await getProductRow(id)) return res.status(404).json({ error: 'That piece is not in the catalogue.' });
     if (String(req.query.hard || '') === '1') {
-        deleteProduct(id);
+        await deleteProduct(id);
         return res.json({ success: true, id, deleted: true });
     }
-    archiveProduct(id);
+    await archiveProduct(id);
     return res.json({ success: true, id, archived: true });
-});
+}));
 
-router.post('/admin/uploads', requireAdmin, uploadLimiter, (req, res) => {
+router.post('/admin/uploads', requireAdmin, uploadLimiter, (req, res, next) => {
     upload.single('image')(req, res, (err) => {
         if (err) {
             const tooBig = err.code === 'LIMIT_FILE_SIZE';
+            const limit = backend === 'firestore' ? '300 KB' : '5 MB';
             return res.status(400).json({
-                error: tooBig ? 'That image is larger than 5 MB.' : (err.message || 'Could not upload that image.'),
+                error: tooBig ? `That image is larger than ${limit}.` : (err.message || 'Could not upload that image.'),
             });
         }
         if (!req.file) return res.status(400).json({ error: 'Choose an image to upload.' });
-        return res.status(201).json({ url: `/api/media/${req.file.filename}` });
+        if (backend !== 'firestore') {
+            return res.status(201).json({ url: `/api/media/${req.file.filename}` });
+        }
+        saveImage(req.file.buffer, req.file.mimetype).then((id) => {
+            res.status(201).json({ url: `/api/images/${id}` });
+        }).catch((saveErr) => {
+            if (saveErr.status) return res.status(saveErr.status).json({ error: saveErr.message });
+            return next(saveErr);
+        });
     });
 });
 

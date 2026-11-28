@@ -22,19 +22,21 @@ function requireAdmin(req, res, next) {
     const session = verifyToken(token);
     if (!session) return res.status(401).json({ error: 'Admin sign-in required.' });
 
-    const row = getUserById(session.id);
-    if (!row || row.email !== session.email) {
-        return res.status(401).json({ error: 'Admin sign-in required.' });
-    }
+    Promise.resolve(getUserById(session.id)).then((row) => {
+        if (res.headersSent) return;
+        if (!row || row.email !== session.email) {
+            return res.status(401).json({ error: 'Admin sign-in required.' });
+        }
 
-    // The email on the account is not proof of the mailbox, so the
-    // ADMIN_EMAILS list is never checked here. is_admin is set only for
-    // an account that already exists (grant-admin.js, or once at startup).
-    if (!row.is_admin) return res.status(403).json({ error: 'This account is not an admin.' });
+        // The email on the account is not proof of the mailbox, so the
+        // ADMIN_EMAILS list is never checked here. is_admin is set only for
+        // an account that already exists (grant-admin.js, or once at startup).
+        if (!row.is_admin) return res.status(403).json({ error: 'This account is not an admin.' });
 
-    req.user = { id: row.id, name: row.name, email: row.email };
-    req.admin = { id: row.id, email: row.email };
-    return next();
+        req.user = { id: row.id, name: row.name, email: row.email };
+        req.admin = { id: row.id, email: row.email };
+        return next();
+    }).catch(next);
 }
 
 module.exports = { requireAdmin };
