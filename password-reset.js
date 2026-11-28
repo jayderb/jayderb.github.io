@@ -58,7 +58,8 @@
                 return;
             }
 
-            button.disabled = true;
+            if (window.KTUX) KTUX.busy(button, true, 'Sending…');
+            else button.disabled = true;
 
             try {
                 const { ok, data } = await postJson('/auth/forgot-password', {
@@ -66,17 +67,22 @@
                 });
 
                 if (!ok) {
-                    showStatus(forgotForm, messageFrom(data), true);
+                    const message = messageFrom(data);
+                    showStatus(forgotForm, message, true);
+                    if (window.KTUX) KTUX.toast(message, { type: 'error' });
                     return;
                 }
 
                 // The server words this the same whether or not the account exists
                 showStatus(forgotForm, data.message, false);
+                if (window.KTUX) KTUX.toast(data.message, { type: 'success' });
                 forgotForm.reset();
             } catch (err) {
                 showStatus(forgotForm, 'Could not reach the server. Please try again in a moment.', true);
+                if (window.KTUX) KTUX.toast("The store didn't respond. Please try again.", { type: 'error' });
             } finally {
-                button.disabled = false;
+                if (window.KTUX) KTUX.busy(button, false);
+                else button.disabled = false;
             }
         });
     }
@@ -125,7 +131,8 @@
                 return;
             }
 
-            button.disabled = true;
+            if (window.KTUX) KTUX.busy(button, true, 'Saving…');
+            else button.disabled = true;
 
             try {
                 const { ok, data } = await postJson('/auth/reset-password', {
@@ -134,16 +141,21 @@
                 });
 
                 if (!ok) {
-                    showStatus(resetForm, messageFrom(data), true);
+                    const message = messageFrom(data);
+                    showStatus(resetForm, message, true);
+                    if (window.KTUX) KTUX.toast(message, { type: 'error' });
                     return;
                 }
 
+                if (window.KTUX) KTUX.toast(data.message || 'Your password has been reset.', { type: 'success' });
                 resetForm.hidden = true;
                 document.getElementById('resetDone').hidden = false;
             } catch (err) {
                 showStatus(resetForm, 'Could not reach the server. Please try again in a moment.', true);
+                if (window.KTUX) KTUX.toast("The store didn't respond. Please try again.", { type: 'error' });
             } finally {
-                button.disabled = false;
+                if (window.KTUX) KTUX.busy(button, false);
+                else button.disabled = false;
             }
         });
     }
