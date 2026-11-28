@@ -14,6 +14,8 @@ rules_version = '2';
 //   user_emails/{email}
 //   orders/{id}
 //   order_status_history/{id}
+//   notifications/{id}
+//   settings/{id}
 //   products/{slug}
 //   contact_messages/{id}
 //   password_resets/{tokenHash}

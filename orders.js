@@ -14,24 +14,35 @@
     const page = document.body && document.body.dataset.ordersPage;
     if (!page || typeof KTAuth === "undefined") return;
 
-    const STATUSES = ["pending", "confirmed", "paid", "delivered", "cancelled"];
+    const STATUSES = ["pending", "confirmed", "awaiting_payment", "paid", "delivered", "cancelled"];
     const STEPS = [
-        { key: "placed", label: "Placed", rank: 0 },
-        { key: "confirmed", label: "Confirmed", rank: 1 },
-        { key: "paid", label: "Paid", rank: 2 },
-        { key: "delivered", label: "Delivered", rank: 3 },
+        { key: "placed", label: "Placed", full: "Placed", rank: 0 },
+        { key: "confirmed", label: "Confirmed", full: "Confirmed", rank: 1 },
+        { key: "awaiting_payment", label: "Payment", full: "Awaiting payment", rank: 2 },
+        { key: "paid", label: "Paid", full: "Paid", rank: 3 },
+        { key: "delivered", label: "Delivered", full: "Delivered", rank: 4 },
     ];
-    const RANK = { placed: 0, pending: 0, confirmed: 1, paid: 2, delivered: 3 };
+    const RANK = {
+        placed: 0,
+        pending: 0,
+        confirmed: 1,
+        awaiting_payment: 2,
+        paid: 3,
+        delivered: 4,
+    };
     const PAGE_SIZE = 10;
 
     const STATUS_LABEL = {
         pending: "Pending",
         confirmed: "Confirmed",
+        awaiting_payment: "Awaiting payment",
         paid: "Paid",
         delivered: "Delivered",
         cancelled: "Cancelled",
         placed: "Placed",
     };
+
+    let paymentSettingsPromise = null;
 
     function escapeHtml(value) {
         return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -139,23 +150,27 @@
         return max;
     }
 
-    function renderStepper(order) {
+    function renderProgress(order, options) {
+        const withDates = Boolean(options && options.dates);
         const rank = reachedRank(order);
         const cancelled = order.status === "cancelled";
         const steps = STEPS.map((step) => {
-            const done = step.rank <= rank;
+            const done = cancelled ? step.rank <= rank : step.rank < rank;
             const current = !cancelled && step.rank === rank;
             const when = firstWhen(order.history, step.key);
             const classes = [
-                "order-step",
+                "order-progress-step",
                 done ? "is-done" : "",
                 current ? "is-current" : "",
             ].filter(Boolean).join(" ");
+            const label = withDates ? step.full : step.label;
+            const date = withDates && when
+                ? `<span class="order-progress-date">${escapeHtml(formatWhen(when))}</span>`
+                : "";
             return `
                 <li class="${classes}"${current ? ' aria-current="step"' : ""}>
-                    <span class="order-step-dot" aria-hidden="true"></span>
-                    <span class="order-step-label">${step.label}</span>
-                    <span class="order-step-date">${when ? escapeHtml(formatWhen(when)) : ""}</span>
+                    <span class="order-progress-label" title="${escapeHtml(step.full)}">${escapeHtml(label)}</span>
+                    ${date}
                 </li>
             `;
         }).join("");
@@ -164,13 +179,143 @@
         if (cancelled) {
             const when = (order.history || []).find((entry) => entry.status === "cancelled");
             note = `<p class="order-cancelled">${when && when.created_at
-                ? `This order was cancelled on ${escapeHtml(formatWhen(when.created_at))}.`
-                : "This order was cancelled."}</p>`;
-        } else if (rank > datedRank(order.history)) {
+                ? `Cancelled ${escapeHtml(formatWhen(when.created_at))}.`
+                : "Cancelled."}</p>`;
+        } else if (withDates && rank > datedRank(order.history)) {
             note = `<p class="order-history-note">Some earlier updates were saved before dates were kept, so only the steps we have a time for are dated.</p>`;
         }
 
-        return `${note}<ol class="order-stepper${cancelled ? " is-cancelled" : ""}" aria-label="Order progress">${steps}</ol>`;
+        return `${note}<ol class="order-progress${cancelled ? " is-cancelled" : ""}" aria-label="Order progress">${steps}</ol>`;
+    }
+
+    function loadPaymentSettings() {
+        if (!paymentSettingsPromise) {
+            paymentSettingsPromise = KTAuth.authFetch(`${API_BASE}/payment-settings`)
+                .then(async (res) => {
+                    if (!res.ok) throw new Error("settings");
+                    return res.json();
+                })
+                .catch(() => {
+                    paymentSettingsPromise = null;
+                    return {
+                        configured: false,
+                        instructions: null,
+                        whatsapp: "",
+                        fallback: "The seller will contact you with payment details.",
+                    };
+                });
+        }
+        return paymentSettingsPromise;
+    }
+
+    function renderPayment(order, settings) {
+        if (!order || order.status !== "awaiting_payment") return "";
+        const payment = order.payment || {};
+        const instructions = settings && settings.configured ? settings.instructions : null;
+        let how = "";
+        if (instructions && instructions.name && instructions.number) {
+            const network = instructions.network ? `${escapeHtml(instructions.network)} · ` : "";
+            how = `
+                <p class="payment-how"><strong>${escapeHtml(instructions.name)}</strong></p>
+                <p class="payment-how">${network}${escapeHtml(instructions.number)}</p>
+                ${instructions.note ? `<p class="payment-how">${escapeHtml(instructions.note)}</p>` : ""}
+            `;
+        } else {
+            const fallback = (settings && settings.fallback) || "The seller will contact you with payment details.";
+            const whatsapp = settings && settings.whatsapp
+                ? ` <a href="${escapeHtml(settings.whatsapp)}" target="_blank" rel="noopener">WhatsApp the seller</a>`
+                : "";
+            how = `<p class="payment-how">${escapeHtml(fallback)}${whatsapp}</p>`;
+        }
+
+        const rejected = Boolean(payment.rejection);
+        const waitingOnSeller = payment.submitted && !rejected;
+        const rejection = rejected
+            ? `<p class="payment-rejection">${escapeHtml(payment.rejection)}</p>`
+            : "";
+        const form = waitingOnSeller
+            ? `<p class="payment-sent">We've noted your reference <strong>${escapeHtml(payment.reference)}</strong>. The order stays at payment until the seller confirms it. It is not marked paid yet.</p>`
+            : `
+                <form class="payment-form" data-order-id="${escapeHtml(order.id)}">
+                    <label>Transaction reference
+                        <input name="reference" required maxlength="80" autocomplete="off" value="${escapeHtml(payment.reference || "")}">
+                    </label>
+                    <label>Note <span>(optional)</span>
+                        <textarea name="note" maxlength="300">${escapeHtml(payment.note || "")}</textarea>
+                    </label>
+                    <button type="submit" class="orders-save">I've paid</button>
+                    <p class="payment-form-status" role="status" hidden></p>
+                </form>
+            `;
+
+        return `
+            <section class="payment-needed" aria-label="Payment needed">
+                <p class="payment-kicker">Payment needed</p>
+                <p class="payment-amount">${escapeHtml(money(order.total_zmw))}</p>
+                ${how}
+                <p class="payment-ref">Use <strong>${escapeHtml(order.number)}</strong> as the payment reference.</p>
+                ${rejection}
+                ${form}
+            </section>
+        `;
+    }
+
+    async function sendPayment(form, done) {
+        const id = form.dataset.orderId;
+        const status = form.querySelector(".payment-form-status");
+        const button = form.querySelector("button[type='submit']");
+        const reference = form.elements.reference.value.trim();
+        const note = form.elements.note.value.trim();
+        if (status) {
+            status.hidden = true;
+            status.textContent = "";
+        }
+        if (window.KTUX) KTUX.busy(button, true, "Sending…");
+        try {
+            const res = await KTAuth.authFetch(`${API_BASE}/orders/${encodeURIComponent(id)}/payment`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ reference, note }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 401) {
+                signInAgain();
+                return;
+            }
+            if (res.status === 429) {
+                const message = data.error || "Too many payment updates. Please try again later.";
+                if (status) {
+                    status.hidden = false;
+                    status.textContent = message;
+                }
+                toast(message, "error");
+                return;
+            }
+            if (!res.ok) {
+                const message = data.error || "Could not send that reference.";
+                if (status) {
+                    status.hidden = false;
+                    status.textContent = message;
+                }
+                toast(message, "error");
+                return;
+            }
+            if (data.order && data.order.status === "paid") {
+                toast("The order was marked paid unexpectedly. Please refresh.", "error");
+                return;
+            }
+            toast("Payment reference sent. The seller still has to confirm it.", "success");
+            if (done) await done();
+        } catch (err) {
+            const message = "Network error. Please try again.";
+            if (status) {
+                status.hidden = false;
+                status.textContent = message;
+            }
+            toast(message, "error");
+        } finally {
+            if (window.KTUX) KTUX.busy(button, false);
+        }
     }
 
     function variantLine(item) {
@@ -329,7 +474,6 @@
     }
 
     function initList() {
-        const filter = document.getElementById("ordersFilter");
         const search = document.getElementById("ordersSearch");
         const list = document.getElementById("ordersList");
         const meta = document.getElementById("ordersMeta");
@@ -362,13 +506,14 @@
             const params = new URLSearchParams();
             params.set("page", String(pageNumber));
             params.set("limit", String(PAGE_SIZE));
-            const status = filter ? filter.value : "";
             const query = search ? search.value.trim() : "";
-            if (status) params.set("status", status);
             if (query) params.set("q", query);
 
             try {
-                const res = await KTAuth.authFetch(`${API_BASE}/orders/mine?${params}`);
+                const [res, settings] = await Promise.all([
+                    KTAuth.authFetch(`${API_BASE}/orders/mine?${params}`),
+                    loadPaymentSettings(),
+                ]);
                 if (res.status === 401) {
                     signInAgain();
                     return;
@@ -380,7 +525,7 @@
                 }
                 const data = await res.json();
                 const orders = Array.isArray(data.orders) ? data.orders : [];
-                const filtering = Boolean(status || query);
+                const filtering = Boolean(query);
 
                 if (!orders.length) {
                     setState(filtering ? "ordersNoMatch" : "ordersEmpty");
@@ -392,13 +537,18 @@
                 list.innerHTML = orders.map((order) => {
                     const count = Number(order.item_count) || (order.items || []).length;
                     return `
-                        <a class="order-row" href="order.html?id=${encodeURIComponent(order.id)}">
-                            <span class="order-row-number">${escapeHtml(order.number)}</span>
-                            <span class="order-row-date">${escapeHtml(formatDate(order.created_at))}</span>
-                            <span class="order-row-count">${count} ${count === 1 ? "item" : "items"}</span>
-                            <span class="order-row-total">${escapeHtml(money(order.total_zmw))}</span>
-                            ${badge(order.status)}
-                        </a>
+                        <article class="order-card">
+                            <a class="order-card-link" href="order.html?id=${encodeURIComponent(order.id)}">
+                                <span class="order-card-top">
+                                    <span class="order-row-number">${escapeHtml(order.number)}</span>
+                                    <span class="order-row-date">${escapeHtml(formatDate(order.created_at))}</span>
+                                    ${badge(order.status)}
+                                </span>
+                                <span class="order-card-meta">${count} ${count === 1 ? "item" : "items"} · ${escapeHtml(money(order.total_zmw))}</span>
+                                ${renderProgress(order)}
+                            </a>
+                            ${renderPayment(order, settings)}
+                        </article>
                     `;
                 }).join("");
 
@@ -413,10 +563,12 @@
             }
         }
 
-        if (filter) {
-            filter.addEventListener("change", () => {
-                pageNumber = 1;
-                load();
+        if (list) {
+            list.addEventListener("submit", (event) => {
+                const form = event.target.closest(".payment-form");
+                if (!form) return;
+                event.preventDefault();
+                sendPayment(form, load);
             });
         }
         if (search) {
@@ -449,7 +601,9 @@
         document.getElementById("orderNumber").textContent = order.number;
         document.getElementById("orderPlaced").textContent = formatDate(order.created_at);
         document.getElementById("orderStatus").innerHTML = badge(order.status);
-        document.getElementById("orderStepper").innerHTML = renderStepper(order);
+        document.getElementById("orderStepper").innerHTML = renderProgress(order, { dates: true });
+        const pay = document.getElementById("orderPayment");
+        if (pay) pay.innerHTML = renderPayment(order, paintDetail.settings || {});
         document.getElementById("orderItems").innerHTML = renderItems(order.items);
         document.getElementById("orderTotal").textContent = money(order.total_zmw);
         document.getElementById("orderDelivery").textContent = deliveryText(order);
@@ -489,6 +643,7 @@
                     toast("We couldn't load this order.", "error");
                     return;
                 }
+                paintDetail.settings = await loadPaymentSettings();
                 paintDetail(result.order);
                 showOnly(states, "orderView");
             } catch (err) {
@@ -499,6 +654,15 @@
 
         const retry = document.getElementById("orderRetry");
         if (retry) retry.addEventListener("click", load);
+        const view = document.getElementById("orderView");
+        if (view) {
+            view.addEventListener("submit", (event) => {
+                const form = event.target.closest(".payment-form");
+                if (!form) return;
+                event.preventDefault();
+                sendPayment(form, load);
+            });
+        }
         load();
     }
 

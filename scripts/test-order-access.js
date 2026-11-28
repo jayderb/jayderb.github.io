@@ -19,7 +19,9 @@ process.env.ADMIN_EMAILS = '';
 const express = require('express');
 const authRoute = require('../src/routes/auth');
 const ordersRoute = require('../src/routes/orders');
+const notificationsRoute = require('../src/routes/notifications');
 const adminRoute = require('../src/routes/admin');
+const { revenueZmw } = require('../src/order-flow');
 const {
     createOrder,
     updateOrderStatus,
@@ -98,6 +100,7 @@ async function main() {
     app.use(express.json());
     app.use('/api', authRoute);
     app.use('/api', ordersRoute);
+    app.use('/api', notificationsRoute);
     app.use('/api', adminRoute);
 
     const server = await new Promise((resolve) => {
@@ -221,6 +224,123 @@ async function main() {
         });
         check('a shopper can save a delivery address', profile.status === 200 && profile.json.user.deliveryAddress.includes('Woodlands'));
         check('saving a profile does not expose the other account', !JSON.stringify(profile.json).includes('amina.reader@example.com'));
+
+        const customerPaid = await request(port, 'PATCH', `/api/admin/orders/${tembaOrder}`, {
+            token: temba.token,
+            body: { status: 'paid' },
+        });
+        check('a customer cannot set an order to paid', customerPaid.status === 403);
+        const customerApprove = await request(port, 'POST', `/api/admin/orders/${tembaOrder}/approve-payment`, {
+            token: temba.token,
+        });
+        check('a customer cannot approve payment', customerApprove.status === 403);
+
+        const awaiting = await request(port, 'PATCH', `/api/admin/orders/${tembaOrder}`, {
+            token: amina.token,
+            body: { status: 'awaiting_payment' },
+        });
+        check('admin can move an order to awaiting payment', awaiting.status === 200 && awaiting.json.status === 'awaiting_payment');
+
+        const tembaNotes = await request(port, 'GET', '/api/notifications', { token: temba.token });
+        const paymentNote = (tembaNotes.json.notifications || []).find((item) => item.type === 'payment_request');
+        check('the owner is notified that payment is needed', tembaNotes.status === 200 && paymentNote && paymentNote.highlight === true);
+        check('the notice points at their order', paymentNote && paymentNote.order_id === tembaOrder);
+        check('the notice list does not include the other account', !tembaNotes.text.includes('amina.reader@example.com'));
+
+        const aminaNotes = await request(port, 'GET', '/api/notifications', { token: amina.token });
+        const aminaOnly = (aminaNotes.json.notifications || []).every((item) => item.order_id !== tembaOrder);
+        check('an admin account does not receive the customer notice', aminaNotes.status === 200 && aminaOnly);
+        const foreignId = paymentNote && paymentNote.id;
+        const stolenRead = await request(port, 'POST', `/api/notifications/${foreignId}/read`, { token: amina.token });
+        check('marking someone else\'s notice read is a 404', stolenRead.status === 404);
+
+        const unread = await request(port, 'GET', '/api/notifications/unread', { token: temba.token });
+        check('unread count is a cheap counter for this account', unread.status === 200 && unread.json.unread >= 1);
+
+        const stolenPay = await request(port, 'POST', `/api/orders/${aminaOrder}/payment`, {
+            token: temba.token,
+            body: { reference: 'MM9TEST', status: 'paid' },
+        });
+        check('a payment flag on someone else\'s order is a 404', stolenPay.status === 404);
+
+        let flagged = null;
+        for (let i = 0; i < 4; i += 1) {
+            flagged = await request(port, 'POST', `/api/orders/${tembaOrder}/payment`, {
+                token: temba.token,
+                body: { reference: `MM9TEST${i}`, note: 'Sent', status: 'paid' },
+            });
+            if (flagged.status !== 200) break;
+        }
+        check('I\'ve paid does not mark the order paid', flagged.status === 200 && flagged.json.order.status === 'awaiting_payment');
+        check('I\'ve paid records the reference', flagged.json.order.payment && flagged.json.order.payment.submitted === true && flagged.json.order.payment.reference === 'MM9TEST3');
+        check('I\'ve paid does not add a paid history step', !(flagged.json.order.history || []).some((entry) => entry.status === 'paid'));
+        check('awaiting payment is in the history', (flagged.json.order.history || []).some((entry) => entry.status === 'awaiting_payment'));
+
+        const limited = await request(port, 'POST', `/api/orders/${tembaOrder}/payment`, {
+            token: temba.token,
+            body: { reference: 'MM9AGAIN', status: 'paid' },
+        });
+        check('payment submissions are rate limited', limited.status === 429);
+
+        const approved = await request(port, 'POST', `/api/admin/orders/${tembaOrder}/approve-payment`, {
+            token: amina.token,
+        });
+        check('admin approval sets paid', approved.status === 200 && approved.json.status === 'paid');
+        const paidOrder = await request(port, 'GET', `/api/orders/${tembaOrder}`, { token: temba.token });
+        check('the customer sees paid only after approval', paidOrder.json.order.status === 'paid');
+        check('approval is recorded in history', (paidOrder.json.order.history || []).some((entry) => entry.status === 'paid'));
+        const afterPay = await request(port, 'GET', '/api/notifications', { token: temba.token });
+        check('approval notifies the customer', (afterPay.json.notifications || []).some((item) => item.type === 'payment_approved' && item.order_id === tembaOrder));
+
+        const againPaid = await request(port, 'POST', `/api/admin/orders/${tembaOrder}/approve-payment`, {
+            token: amina.token,
+        });
+        check('approving twice does not repeat the step', againPaid.status === 409);
+
+        const second = await request(port, 'GET', '/api/orders/mine?limit=1&page=1', { token: amina.token });
+        const rejectId = second.json.orders[0].id;
+        const toPayment = await request(port, 'PATCH', `/api/admin/orders/${rejectId}`, {
+            token: amina.token,
+            body: { status: 'awaiting_payment' },
+        });
+        check('a second order can wait for payment', toPayment.status === 200);
+        const rejected = await request(port, 'POST', `/api/admin/orders/${rejectId}/reject-payment`, {
+            token: amina.token,
+            body: { reason: 'The reference does not match this order.' },
+        });
+        check('rejection keeps the order awaiting payment', rejected.status === 200 && rejected.json.status === 'awaiting_payment');
+        check('rejection clears the submitted flag', rejected.json.order.payment_submitted === 0 || rejected.json.order.payment_submitted === false);
+        const rejectedView = await request(port, 'GET', `/api/orders/${rejectId}`, { token: amina.token });
+        check('the customer is told to try again', rejectedView.json.order.payment.rejection.includes('does not match'));
+        check('rejection does not mark the order paid', rejectedView.json.order.status === 'awaiting_payment');
+        const rejectNotes = await request(port, 'GET', '/api/notifications', { token: amina.token });
+        check('rejection notifies that account only', (rejectNotes.json.notifications || []).some((item) => item.type === 'payment_rejected' && item.order_id === rejectId));
+
+        const desk = await request(port, 'GET', '/api/admin/orders', { token: amina.token });
+        check('revenue counts paid and delivered only', JSON.stringify(desk.json.revenue_statuses) === JSON.stringify(['paid', 'delivered']));
+        check('desk revenue matches that rule', desk.json.revenue_zmw === revenueZmw(desk.json.orders));
+        check('awaiting payment is not revenue', revenueZmw([{ status: 'awaiting_payment', total_zmw: 500 }, { status: 'confirmed', total_zmw: 500 }, { status: 'paid', total_zmw: 20 }]) === 20);
+
+        const readAll = await request(port, 'POST', '/api/notifications/read-all', { token: temba.token });
+        const afterRead = await request(port, 'GET', '/api/notifications/unread', { token: temba.token });
+        check('mark all read clears this account\'s counter', readAll.status === 200 && afterRead.json.unread === 0);
+        const aminaUnread = await request(port, 'GET', '/api/notifications/unread', { token: amina.token });
+        check('clearing one account leaves the other unread', aminaUnread.json.unread >= 1);
+
+        const blankSettings = await request(port, 'GET', '/api/payment-settings', { token: temba.token });
+        check('unset payment details do not invent a number', blankSettings.status === 200 && blankSettings.json.configured === false && !blankSettings.json.instructions);
+        const saved = await request(port, 'PUT', '/api/admin/settings/payment', {
+            token: amina.token,
+            body: { name: 'KT Clothing', number: '0977000111', network: 'Airtel', note: 'Use the order number.' },
+        });
+        check('admin can save payment instructions', saved.status === 200 && saved.json.public.configured === true);
+        const shown = await request(port, 'GET', '/api/payment-settings', { token: temba.token });
+        check('the shopper sees the saved instructions', shown.json.instructions && shown.json.instructions.number === '0977000111' && shown.json.instructions.name === 'KT Clothing');
+        const customerSettings = await request(port, 'PUT', '/api/admin/settings/payment', {
+            token: temba.token,
+            body: { name: 'Nope', number: '0977000222' },
+        });
+        check('a customer cannot edit payment instructions', customerSettings.status === 403);
     } finally {
         await new Promise((resolve) => server.close(resolve));
         fs.rmSync(dir, { recursive: true, force: true });

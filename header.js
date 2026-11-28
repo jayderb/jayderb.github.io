@@ -93,6 +93,21 @@
                         <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
                         <span class="cart-count"></span>
                     </a>
+                    <div class="kt-bell" data-kt-bell hidden>
+                        <button type="button" class="kt-bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
+                            <i class="fa-solid fa-bell" aria-hidden="true"></i>
+                            <span class="kt-bell-badge" hidden>0</span>
+                        </button>
+                        <div class="kt-bell-panel" hidden>
+                            <div class="kt-bell-head">
+                                <span>Notifications</span>
+                                <button type="button" data-bell-read-all>Mark all read</button>
+                            </div>
+                            <ul class="kt-bell-list"></ul>
+                            <p class="kt-bell-empty" hidden>You're up to date.</p>
+                            <button type="button" class="kt-bell-enable" data-bell-enable>Turn on browser alerts</button>
+                        </div>
+                    </div>
                     <a href="/login.html" aria-label="User account">
                         <i class="fa-solid fa-user" aria-hidden="true"></i>
                     </a>

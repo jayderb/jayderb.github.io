@@ -103,7 +103,16 @@ function unpackOrder(row) {
     } catch (err) {
         items = [];
     }
-    return { ...order, items };
+    return {
+        ...order,
+        items,
+        payment_submitted: order.payment_submitted ? 1 : 0,
+        payment_reference: order.payment_reference || '',
+        payment_note: order.payment_note || '',
+        payment_submitted_at: order.payment_submitted_at || '',
+        payment_rejection: order.payment_rejection || '',
+        payment_rejected_at: order.payment_rejected_at || '',
+    };
 }
 
 function invalidateProducts() {
@@ -248,6 +257,7 @@ async function createUser({ name, email, phone, passwordHash }) {
             password_hash: passwordHash,
             delivery_address: null,
             is_admin: 0,
+            unread_notifications: 0,
             created_at: sqlNow(),
         };
         tx.set(countersRef(), { users: id }, { merge: true });
@@ -533,6 +543,134 @@ async function getOrderHistoryMap(orderIds) {
     return map;
 }
 
+async function submitOrderPayment(id, userId, { reference, note }) {
+    const n = Number(id);
+    const uid = Number(userId);
+    return db().runTransaction(async (tx) => {
+        const ref = db().collection('orders').doc(String(n));
+        const snap = await tx.get(ref);
+        if (!snap.exists || Number(snap.data().user_id) !== uid) return { error: 'missing' };
+        if (snap.data().status !== 'awaiting_payment') return { error: 'status' };
+        const patch = {
+            payment_submitted: 1,
+            payment_reference: reference,
+            payment_note: note || '',
+            payment_submitted_at: sqlNow(),
+            payment_rejection: '',
+            payment_rejected_at: '',
+        };
+        tx.update(ref, patch);
+        return { order: unpackOrder({ ...snap.data(), ...patch }) };
+    });
+}
+
+async function rejectOrderPayment(id, reason) {
+    const n = Number(id);
+    return db().runTransaction(async (tx) => {
+        const ref = db().collection('orders').doc(String(n));
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { error: 'missing' };
+        if (snap.data().status !== 'awaiting_payment') return { error: 'status' };
+        const patch = {
+            payment_submitted: 0,
+            payment_rejection: reason,
+            payment_rejected_at: sqlNow(),
+        };
+        tx.update(ref, patch);
+        return { order: unpackOrder({ ...snap.data(), ...patch }) };
+    });
+}
+
+async function getAppSetting(key) {
+    const snap = await db().collection('settings').doc(String(key)).get();
+    if (!snap.exists) return null;
+    const value = snap.data().value;
+    return value && typeof value === 'object' ? value : null;
+}
+
+async function setAppSetting(key, value) {
+    await db().collection('settings').doc(String(key)).set({
+        value,
+        updated_at: sqlNow(),
+    });
+    return value;
+}
+
+async function createNotification({ userId, orderId, type, title, body, href, highlight }) {
+    const uid = Number(userId);
+    return db().runTransaction(async (tx) => {
+        const counterSnap = await tx.get(countersRef());
+        const userRef = db().collection('users').doc(String(uid));
+        const userSnap = await tx.get(userRef);
+        const id = ((counterSnap.exists && counterSnap.data().notifications) || 0) + 1;
+        const current = userSnap.exists ? Number(userSnap.data().unread_notifications) || 0 : 0;
+        tx.set(countersRef(), { notifications: id }, { merge: true });
+        tx.set(db().collection('notifications').doc(String(id)), {
+            id,
+            user_id: uid,
+            order_id: orderId == null ? null : Number(orderId),
+            type,
+            title,
+            body,
+            href: href || '',
+            highlight: highlight ? 1 : 0,
+            read: 0,
+            created_at: sqlNow(),
+        });
+        tx.set(userRef, { unread_notifications: current + 1 }, { merge: true });
+        return id;
+    });
+}
+
+async function listNotifications(userId, { limit, beforeId } = {}) {
+    const uid = Number(userId);
+    let query = db().collection('notifications').where('user_id', '==', uid).orderBy('id', 'desc');
+    if (beforeId) query = query.where('id', '<', Number(beforeId));
+    const snap = await query.limit(limit).get();
+    return snap.docs.map((doc) => doc.data());
+}
+
+async function countUnreadNotifications(userId) {
+    const snap = await db().collection('users').doc(String(Number(userId))).get();
+    if (!snap.exists) return 0;
+    return Math.max(0, Number(snap.data().unread_notifications) || 0);
+}
+
+async function markNotificationRead(userId, id) {
+    const uid = Number(userId);
+    const n = Number(id);
+    return db().runTransaction(async (tx) => {
+        const ref = db().collection('notifications').doc(String(n));
+        const userRef = db().collection('users').doc(String(uid));
+        const snap = await tx.get(ref);
+        const userSnap = await tx.get(userRef);
+        if (!snap.exists || Number(snap.data().user_id) !== uid) return false;
+        if (snap.data().read) return true;
+        const current = userSnap.exists ? Number(userSnap.data().unread_notifications) || 0 : 0;
+        tx.update(ref, { read: 1 });
+        tx.set(userRef, { unread_notifications: Math.max(0, current - 1) }, { merge: true });
+        return true;
+    });
+}
+
+async function markAllNotificationsRead(userId) {
+    const uid = Number(userId);
+    for (;;) {
+        const snap = await db().collection('notifications')
+            .where('user_id', '==', uid)
+            .where('read', '==', 0)
+            .limit(200)
+            .get();
+        if (snap.empty) break;
+        const batch = db().batch();
+        snap.docs.forEach((doc) => batch.update(doc.ref, { read: 1 }));
+        await batch.commit();
+        if (snap.size < 200) break;
+    }
+    await db().collection('users').doc(String(uid)).set({ unread_notifications: 0 }, { merge: true });
+    return true;
+}
+
 async function backfillPlacedHistory() {
     const stateRef = db().collection('meta').doc('backfill');
     const state = await stateRef.get();
@@ -777,6 +915,15 @@ module.exports = {
     getOrderHistoryMap,
     backfillPlacedHistory,
     updateOrderStatus,
+    submitOrderPayment,
+    rejectOrderPayment,
+    getAppSetting,
+    setAppSetting,
+    createNotification,
+    listNotifications,
+    countUnreadNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
     createPasswordReset,
     getValidPasswordReset,
     completePasswordReset,

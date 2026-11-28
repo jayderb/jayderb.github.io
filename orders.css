@@ -186,11 +186,8 @@
 }
 
 .orders-search {
-    flex: 1 1 220px;
-}
-
-.orders-filter {
-    flex: 0 1 200px;
+    flex: 0 1 280px;
+    max-width: 320px;
 }
 
 .orders-meta {
@@ -242,8 +239,140 @@
     text-transform: uppercase;
 }
 
+.order-card {
+    padding: 18px 0 8px;
+    border-top: 1px solid var(--kt-color-border, rgba(32, 32, 30, 0.13));
+}
+
+.order-card:last-child {
+    border-bottom: 1px solid var(--kt-color-border, rgba(32, 32, 30, 0.13));
+}
+
+.order-card-link {
+    display: grid;
+    gap: 8px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.order-card-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px 16px;
+}
+
+.order-card-meta {
+    color: var(--kt-color-muted, #77736c);
+    font-size: 0.92rem;
+}
+
+.order-card-top .order-badge {
+    margin-left: auto;
+}
+
+.order-progress {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(64px, 1fr));
+    overflow-x: auto;
+    gap: 0;
+    list-style: none;
+    margin: 8px 0 4px;
+    padding: 0;
+}
+
+.order-progress-step {
+    position: relative;
+    min-width: 0;
+    padding: 16px 2px 0;
+    color: #9a948b;
+    font-size: 0.58rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1.3;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.order-progress-step::before {
+    content: "";
+    position: absolute;
+    top: 5px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #e4ddd2;
+}
+
+.order-progress-step::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    margin-left: -6px;
+    border: 2px solid #d9d1c5;
+    border-radius: 50%;
+    background: #fffdf9;
+}
+
+.order-progress-step.is-done {
+    color: #2f5d45;
+}
+
+.order-progress-step.is-done::before {
+    background: #2f5d45;
+}
+
+.order-progress-step.is-done::after {
+    border-color: #2f5d45;
+    background: #2f5d45;
+}
+
+.order-progress-step.is-current {
+    color: #20201e;
+}
+
+.order-progress-step.is-current::before {
+    background: linear-gradient(to right, #2f5d45 50%, #e4ddd2 50%);
+}
+
+.order-progress-step.is-current:last-child::before {
+    background: #2f5d45;
+}
+
+.order-progress-step.is-current::after {
+    border-color: #20201e;
+    background: #fffdf9;
+    box-shadow: 0 0 0 3px rgba(32, 32, 30, 0.08);
+}
+
+.order-progress.is-cancelled .order-progress-step.is-done {
+    color: #8d3b32;
+}
+
+.order-progress.is-cancelled .order-progress-step.is-done::before {
+    background: #8d3b32;
+}
+
+.order-progress.is-cancelled .order-progress-step.is-done::after {
+    border-color: #8d3b32;
+    background: #8d3b32;
+}
+
+.order-progress-date {
+    display: block;
+    margin-top: 4px;
+    color: #8a847c;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
 .order-badge-pending { background: #f3efe6; color: #6d6458; }
 .order-badge-confirmed { background: #eef0ea; color: #3e4638; }
+.order-badge-awaiting_payment { background: #f8efe4; color: #8a4b12; }
 .order-badge-paid { background: #f4eadf; color: #8a5a2b; }
 .order-badge-delivered { background: #e7efe8; color: #2f5d45; }
 .order-badge-cancelled {
@@ -274,6 +403,92 @@
 .orders-state .kt-skel,
 .orders-state .kt-skel-block {
     margin-bottom: 10px;
+}
+
+.payment-needed {
+    margin: 14px 0 18px;
+    padding: 18px 18px 16px;
+    border: 1px solid #c4a574;
+    background: #fbf6ee;
+}
+
+.payment-kicker {
+    margin: 0 0 6px;
+    color: #8a4b12;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.payment-amount {
+    margin: 0 0 8px;
+    font-family: var(--kt-font-editorial, Georgia, "Times New Roman", serif);
+    font-size: 1.8rem;
+    letter-spacing: -0.03em;
+}
+
+.payment-how,
+.payment-ref,
+.payment-sent,
+.payment-rejection {
+    margin: 0 0 8px;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.payment-rejection {
+    color: #8d3b32;
+}
+
+.payment-form {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.payment-form label {
+    display: grid;
+    gap: 6px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.payment-form label span {
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: none;
+}
+
+.payment-form input,
+.payment-form textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid rgba(32, 32, 30, 0.18);
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-size: 0.95rem;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.payment-form textarea {
+    min-height: 72px;
+    resize: vertical;
+}
+
+.payment-form .orders-save {
+    justify-self: start;
+}
+
+.payment-form-status {
+    margin: 0;
+    font-size: 0.85rem;
+    letter-spacing: 0;
+    text-transform: none;
 }
 
 .orders-state h2 {

@@ -47,6 +47,16 @@
 
     const formatZMW = (n) => `ZMW ${Number(n || 0).toLocaleString('en-US')}`;
     const ref = (id) => `KT-${String(id).padStart(4, '0')}`;
+    const STATUS_LABELS = {
+        all: 'All',
+        pending: 'Pending',
+        confirmed: 'Confirmed',
+        awaiting_payment: 'Awaiting payment',
+        paid: 'Paid',
+        delivered: 'Delivered',
+        cancelled: 'Cancelled',
+    };
+    const label = (s) => STATUS_LABELS[s] || (s.charAt(0).toUpperCase() + s.slice(1));
     const label = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 
     function mapLinks(o) {
@@ -212,6 +222,30 @@
             `<option value="${status}"${status === order.status ? ' selected' : ''}>${label(status)}</option>`
         ).join('');
         return `
+        <article class="admin-order" data-id="${o.id}" data-status="${esc(o.status)}">
+            <div class="admin-order-head">
+                <div>
+                    <h2>${ref(o.id)}</h2>
+                    <p class="admin-muted">${esc(fmtDate(o.created_at))}</p>
+                </div>
+                <select data-action="status" aria-label="Order status">${options}</select>
+            </div>
+            <div class="admin-order-body">
+                <div class="admin-customer">
+                    <p><strong>${esc(o.customer_name)}</strong></p>
+                    <p><a href="mailto:${esc(o.email)}">${esc(o.email)}</a></p>
+                    <p>${esc(o.phone || '—')}${wa ? ` · <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
+                    <p class="admin-address">${esc(o.delivery_address || 'No address on file')}</p>
+                    ${mapLinks(o)}
+                </div>
+                <ul class="admin-lines">${lines}</ul>
+            </div>
+            ${window.KTAdminPayments ? KTAdminPayments.block(o) : ''}
+            <div class="admin-order-foot">
+                <span>Total</span>
+                <strong>${formatZMW(o.total_zmw)}</strong>
+            </div>
+        </article>`;
             <p class="desk-kicker">${esc(fmtDate(order.created_at))}</p>
             <h2 id="drawerTitle">${ref(order.id)}</h2>
             <p><span class="desk-pill" data-status="${esc(order.status)}">${label(order.status)}</span></p>
@@ -262,6 +296,10 @@
         if (quiet && (listEl.contains(document.activeElement) || drawer.contains(document.activeElement))) return;
         renderFilters();
         renderList();
+        if (window.KTAdminPayments) {
+            KTAdminPayments.bind(listEl, api);
+            KTAdminPayments.revenue(data.revenue_zmw);
+        }
         updatedEl.textContent = `Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
         setText(statusEl, '');
     }
@@ -282,6 +320,8 @@
         loginBox.hidden = true;
         app.hidden = false;
         window.KTAdmin.ready = true;
+        if (window.KTAdminPayments) KTAdminPayments.mountSettings(api);
+        document.dispatchEvent(new Event('kt-admin-ready'));
         try {
             const session = await api('/admin/session');
             $('deskWho').textContent = session.email || 'Seller';
@@ -439,6 +479,14 @@
 
     $('adminSignOut').addEventListener('click', () => signOut());
 
+    document.addEventListener('kt-orders-reload', () => {
+        load().catch((err) => {
+            setText(statusEl, err.message);
+            if (window.KTUX) KTUX.toast(err.message, { type: 'error' });
+        });
+    });
+
+    // Pick up new orders without a manual refresh
     document.addEventListener('kt-admin-view', (event) => {
         if (event.detail === 'orders') ensureOrders();
     });

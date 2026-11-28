@@ -10,6 +10,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+function tableExists(db, name) {
+    const row = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name);
+    return Boolean(row);
+}
+
 function asInt(value, fallback = null) {
     if (typeof value === 'bigint') return Number(value);
     if (value == null || value === '') return fallback;
@@ -96,6 +101,12 @@ async function migrate({ uploadDir } = {}) {
     const products = db.prepare('SELECT * FROM products').all();
     const messages = db.prepare('SELECT * FROM contact_messages').all();
     const resets = db.prepare('SELECT * FROM password_resets').all();
+    const notifications = tableExists(db, 'notifications')
+        ? db.prepare('SELECT * FROM notifications').all()
+        : [];
+    const settings = tableExists(db, 'app_settings')
+        ? db.prepare('SELECT * FROM app_settings').all()
+        : [];
 
     const ops = [];
     users.forEach((row) => {
@@ -109,6 +120,7 @@ async function migrate({ uploadDir } = {}) {
             password_hash: row.password_hash,
             delivery_address: row.delivery_address || null,
             is_admin: row.is_admin ? 1 : 0,
+            unread_notifications: asInt(row.unread_notifications, 0),
             created_at: row.created_at,
         };
         ops.push((batch) => batch.set(firestore.collection('users').doc(String(id)), doc));
@@ -133,6 +145,38 @@ async function migrate({ uploadDir } = {}) {
             notified: row.notified ? 1 : 0,
             user_id: asInt(row.user_id),
             created_at: row.created_at,
+            payment_submitted: row.payment_submitted ? 1 : 0,
+            payment_reference: row.payment_reference || '',
+            payment_note: row.payment_note || '',
+            payment_submitted_at: row.payment_submitted_at || '',
+            payment_rejection: row.payment_rejection || '',
+            payment_rejected_at: row.payment_rejected_at || '',
+        }));
+    });
+
+    notifications.forEach((row) => {
+        const id = asInt(row.id);
+        ops.push((batch) => batch.set(firestore.collection('notifications').doc(String(id)), {
+            id,
+            user_id: asInt(row.user_id),
+            order_id: row.order_id == null ? null : asInt(row.order_id),
+            type: row.type,
+            title: row.title,
+            body: row.body,
+            href: row.href || '',
+            highlight: row.highlight ? 1 : 0,
+            read: row.read ? 1 : 0,
+            created_at: row.created_at,
+        }));
+    });
+
+    settings.forEach((row) => {
+        if (!row.key) return;
+        let value = null;
+        try { value = JSON.parse(row.value_json); } catch (err) { value = null; }
+        ops.push((batch) => batch.set(firestore.collection('settings').doc(String(row.key)), {
+            value,
+            updated_at: row.updated_at,
         }));
     });
 
@@ -204,6 +248,7 @@ async function migrate({ uploadDir } = {}) {
         history: history.reduce((max, row) => Math.max(max, asInt(row.id, 0)), 0),
         messages: messages.reduce((max, row) => Math.max(max, asInt(row.id, 0)), 0),
         resets: resets.reduce((max, row) => Math.max(max, asInt(row.id, 0)), 0),
+        notifications: notifications.reduce((max, row) => Math.max(max, asInt(row.id, 0)), 0),
     });
     store.invalidateProducts();
 
@@ -214,6 +259,7 @@ async function migrate({ uploadDir } = {}) {
         products: products.length,
         messages: messages.length,
         resets: resets.length,
+        notifications: notifications.length,
         images,
     };
 }

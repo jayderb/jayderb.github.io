@@ -10,6 +10,7 @@ const ordersRoute = require('./routes/orders');
 const authRoute = require('./routes/auth');
 const { retryUnnotifiedOrders } = require('./notifications');
 const adminRoute = require('./routes/admin');
+const notificationsRoute = require('./routes/notifications');
 const productsRoute = require('./routes/products');
 const { seedIfEmpty, retargetGroupThumbnails } = require('./products-seed');
 const { promoteExistingAdminEmails, backfillPlacedHistory } = require('./db/database');
@@ -54,6 +55,7 @@ app.get('/health', (req, res) => {
 app.use('/api', authRoute);
 app.use('/api', contactRoute);
 app.use('/api', ordersRoute);
+app.use('/api', notificationsRoute);
 app.use('/api', adminRoute);
 app.use('/api', productsRoute);
 

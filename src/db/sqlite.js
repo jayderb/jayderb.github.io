@@ -88,6 +88,12 @@ for (const sql of [
     'ALTER TABLE orders ADD COLUMN notified INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE orders ADD COLUMN delivery_lat REAL',
     'ALTER TABLE orders ADD COLUMN delivery_lng REAL',
+    'ALTER TABLE orders ADD COLUMN payment_submitted INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE orders ADD COLUMN payment_reference TEXT',
+    'ALTER TABLE orders ADD COLUMN payment_note TEXT',
+    'ALTER TABLE orders ADD COLUMN payment_submitted_at TEXT',
+    'ALTER TABLE orders ADD COLUMN payment_rejection TEXT',
+    'ALTER TABLE orders ADD COLUMN payment_rejected_at TEXT',
 ]) {
     try { db.exec(sql); } catch (err) { /* column already exists */ }
 }
@@ -236,6 +242,45 @@ try {
 }
 
 try {
+    db.exec(`ALTER TABLE users ADD COLUMN unread_notifications INTEGER NOT NULL DEFAULT 0`);
+} catch (err) {
+    // Column already exists
+}
+
+db.exec(`
+    CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        order_id INTEGER,
+        type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        href TEXT NOT NULL DEFAULT '',
+        highlight INTEGER NOT NULL DEFAULT 0,
+        read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+`);
+
+db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_notifications_user
+    ON notifications (user_id, id DESC)
+`);
+
+db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_notifications_unread
+    ON notifications (user_id, read)
+`);
+
+db.exec(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+`);
+
+try {
     db.exec(`ALTER TABLE users ADD COLUMN delivery_address TEXT`);
 } catch (err) {
     // Column already exists
@@ -370,7 +415,16 @@ function unpackOrder(row) {
     } catch (err) {
         items = [];
     }
-    return { ...order, items };
+    return {
+        ...order,
+        items,
+        payment_submitted: order.payment_submitted ? 1 : 0,
+        payment_reference: order.payment_reference || '',
+        payment_note: order.payment_note || '',
+        payment_submitted_at: order.payment_submitted_at || '',
+        payment_rejection: order.payment_rejection || '',
+        payment_rejected_at: order.payment_rejected_at || '',
+    };
 }
 
 function getOrder(id) {
@@ -471,6 +525,132 @@ function listOrdersForUser(userId, { status, orderId, limit, offset }) {
     return rows.map(unpackOrder);
 }
 
+function submitOrderPayment(id, userId, { reference, note }) {
+    return inTransaction(() => {
+        const row = db.prepare(`SELECT id, user_id, status FROM orders WHERE id = ?`).get(id);
+        if (!row || Number(row.user_id) !== Number(userId)) return { error: 'missing' };
+        if (row.status !== 'awaiting_payment') return { error: 'status' };
+        db.prepare(`
+            UPDATE orders
+            SET payment_submitted = 1,
+                payment_reference = ?,
+                payment_note = ?,
+                payment_submitted_at = datetime('now'),
+                payment_rejection = NULL,
+                payment_rejected_at = NULL
+            WHERE id = ?
+        `).run(reference, note || null, id);
+        return { order: getOrder(id) };
+    });
+}
+
+function rejectOrderPayment(id, reason) {
+    return inTransaction(() => {
+        const row = db.prepare(`SELECT id, status FROM orders WHERE id = ?`).get(id);
+        if (!row) return { error: 'missing' };
+        if (row.status !== 'awaiting_payment') return { error: 'status' };
+        db.prepare(`
+            UPDATE orders
+            SET payment_submitted = 0,
+                payment_rejection = ?,
+                payment_rejected_at = datetime('now')
+            WHERE id = ?
+        `).run(reason, id);
+        return { order: getOrder(id) };
+    });
+}
+
+function getAppSetting(key) {
+    const row = db.prepare(`SELECT value_json FROM app_settings WHERE key = ?`).get(key);
+    if (!row) return null;
+    try {
+        return JSON.parse(row.value_json);
+    } catch (err) {
+        return null;
+    }
+}
+
+function setAppSetting(key, value) {
+    db.prepare(`
+        INSERT INTO app_settings (key, value_json, updated_at)
+        VALUES (?, ?, datetime('now'))
+        ON CONFLICT(key) DO UPDATE SET
+            value_json = excluded.value_json,
+            updated_at = datetime('now')
+    `).run(key, JSON.stringify(value));
+    return value;
+}
+
+function createNotification({ userId, orderId, type, title, body, href, highlight }) {
+    return inTransaction(() => {
+        const result = db.prepare(`
+            INSERT INTO notifications (user_id, order_id, type, title, body, href, highlight, read)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+        `).run(
+            Number(userId),
+            orderId == null ? null : Number(orderId),
+            type,
+            title,
+            body,
+            href || '',
+            highlight ? 1 : 0
+        );
+        db.prepare(`
+            UPDATE users
+            SET unread_notifications = COALESCE(unread_notifications, 0) + 1
+            WHERE id = ?
+        `).run(Number(userId));
+        return Number(result.lastInsertRowid);
+    });
+}
+
+function listNotifications(userId, { limit, beforeId } = {}) {
+    const uid = Number(userId);
+    const size = limit;
+    if (beforeId) {
+        return db.prepare(`
+            SELECT * FROM notifications
+            WHERE user_id = ? AND id < ?
+            ORDER BY id DESC
+            LIMIT ?
+        `).all(uid, Number(beforeId), size);
+    }
+    return db.prepare(`
+        SELECT * FROM notifications
+        WHERE user_id = ?
+        ORDER BY id DESC
+        LIMIT ?
+    `).all(uid, size);
+}
+
+function countUnreadNotifications(userId) {
+    const row = db.prepare(`SELECT unread_notifications AS n FROM users WHERE id = ?`).get(Number(userId));
+    if (!row) return 0;
+    return Math.max(0, Number(row.n) || 0);
+}
+
+function markNotificationRead(userId, id) {
+    return inTransaction(() => {
+        const row = db.prepare(`SELECT id, user_id, read FROM notifications WHERE id = ?`).get(Number(id));
+        if (!row || Number(row.user_id) !== Number(userId)) return false;
+        if (!row.read) {
+            db.prepare(`UPDATE notifications SET read = 1 WHERE id = ?`).run(Number(id));
+            db.prepare(`
+                UPDATE users
+                SET unread_notifications = MAX(COALESCE(unread_notifications, 1) - 1, 0)
+                WHERE id = ?
+            `).run(Number(userId));
+        }
+        return true;
+    });
+}
+
+function markAllNotificationsRead(userId) {
+    db.prepare(`UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0`).run(Number(userId));
+    db.prepare(`UPDATE users SET unread_notifications = 0 WHERE id = ?`).run(Number(userId));
+    return true;
+}
+
 function getOrderHistoryMap(orderIds) {
     const map = {};
     if (!orderIds.length) return map;
@@ -539,6 +719,15 @@ module.exports = {
     getOrderHistoryMap,
     backfillPlacedHistory,
     updateOrderStatus,
+    submitOrderPayment,
+    rejectOrderPayment,
+    getAppSetting,
+    setAppSetting,
+    createNotification,
+    listNotifications,
+    countUnreadNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
     createPasswordReset,
     getValidPasswordReset,
     completePasswordReset

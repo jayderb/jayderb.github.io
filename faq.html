@@ -29,9 +29,9 @@
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <!-- seo:head:end -->
-    <link rel="stylesheet" href="style.css?v=6a5990ddb2">
+    <link rel="stylesheet" href="style.css?v=d8e1e8fea8">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
-    <link rel="stylesheet" href="storefront-redesign.css?v=c97560c1bc">
+    <link rel="stylesheet" href="storefront-redesign.css?v=abdd7bdaf2">
     <!-- seo:jsonld:start -->
 <script type="application/ld+json">
 {
@@ -202,6 +202,21 @@
                         <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
                         <span class="cart-count"></span>
                     </a>
+                    <div class="kt-bell" data-kt-bell hidden>
+                        <button type="button" class="kt-bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
+                            <i class="fa-solid fa-bell" aria-hidden="true"></i>
+                            <span class="kt-bell-badge" hidden>0</span>
+                        </button>
+                        <div class="kt-bell-panel" hidden>
+                            <div class="kt-bell-head">
+                                <span>Notifications</span>
+                                <button type="button" data-bell-read-all>Mark all read</button>
+                            </div>
+                            <ul class="kt-bell-list"></ul>
+                            <p class="kt-bell-empty" hidden>You're up to date.</p>
+                            <button type="button" class="kt-bell-enable" data-bell-enable>Turn on browser alerts</button>
+                        </div>
+                    </div>
                     <a href="/login.html" aria-label="User account">
                         <i class="fa-solid fa-user" aria-hidden="true"></i>
                     </a>
@@ -334,12 +349,13 @@
             <p>Designed by <span>The Architect</span></p>
         </div>
     </footer>
-    <script src="header.js?v=b65f0ae78f"></script>
-    <script src="ux.js?v=53d43bc816"></script>
+    <script src="header.js?v=26160cec76"></script>
+    <script src="ux.js?v=47fa0edff1"></script>
     <script src="config.js?v=6dc955c4ca"></script>
     <script src="products.js?v=e86c5bbef2"></script>
     <script src="cart.js?v=e03f527ff3"></script>
     <script src="auth.js?v=8c0cc47404"></script>
+    <script src="notifications.js?v=911097a47c"></script>
     <script src="script.js?v=c65d485a91"></script>
 </body>
 </html>

@@ -6469,3 +6469,108 @@ header .menu-toggle:focus-visible {
         grid-template-columns: 1fr;
     }
 }
+
+/* Payment approval. Isolated so a desk redesign can lift this block. */
+.admin-payment-settings {
+    margin: 0 0 18px;
+    padding: 12px 14px;
+    border: 1px solid rgba(32, 32, 30, 0.13);
+    background: #fffdf9;
+}
+
+.admin-payment-settings form {
+    display: grid;
+    gap: 12px;
+    max-width: 520px;
+    margin-top: 12px;
+}
+
+.admin-payment-settings label {
+    display: grid;
+    gap: 6px;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.admin-payment-settings input,
+.admin-payment-settings textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid rgba(32, 32, 30, 0.18);
+    font: inherit;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.admin-revenue {
+    margin: 0 0 12px;
+    color: #5c5852;
+    font-size: 0.85rem;
+}
+
+.admin-payment {
+    margin: 0 0 12px;
+    padding: 12px 14px;
+    background: #fbf6ee;
+    border: 1px solid #c4a574;
+}
+
+.admin-payment-kicker {
+    margin: 0 0 6px;
+    color: #8a4b12;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.admin-payment p {
+    margin: 0 0 6px;
+}
+
+.admin-payment-actions,
+.admin-reject-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.admin-payment-actions button,
+.admin-reject-form button {
+    padding: 8px 12px;
+    border: 1px solid #20201e;
+    background: #20201e;
+    color: #f6f3ed;
+    font: inherit;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.admin-payment-actions button[data-payment-reject] {
+    background: transparent;
+    color: #20201e;
+}
+
+.admin-reject-form {
+    display: grid;
+}
+
+.admin-reject-form label {
+    display: grid;
+    gap: 6px;
+    font-size: 0.75rem;
+}
+
+.admin-reject-form input {
+    padding: 8px 10px;
+    border: 1px solid rgba(32, 32, 30, 0.18);
+    font: inherit;
+}
+
+.admin-payment-reject {
+    color: #8d3b32;
+}

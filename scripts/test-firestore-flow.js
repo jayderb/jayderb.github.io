@@ -152,7 +152,7 @@ async function signup(name, email) {
 async function wipe() {
     const firestore = require('../src/db/firestore-store').openFirestore();
     const names = [
-        'users', 'user_emails', 'orders', 'order_status_history',
+        'users', 'user_emails', 'orders', 'order_status_history', 'notifications', 'settings',
         'products', 'contact_messages', 'password_resets', 'images',
     ];
     for (const name of names) {
@@ -424,6 +424,47 @@ async function main() {
     check('the shopper can sign in after a restart', signedIn.status === 200 && signedIn.json.user && signedIn.json.user.email === 'chipo.buyer@example.com');
     const stillAdmin = await request('GET', '/api/auth/me', { token: adminToken });
     check('the promoted admin is still an admin', stillAdmin.status === 200 && stillAdmin.json.user && stillAdmin.json.user.isAdmin === true);
+
+    const buyerTokenNow = signedIn.json.token;
+    const blockedPaid = await request('PATCH', `/api/admin/orders/${orderId}`, {
+        token: buyerTokenNow,
+        body: { status: 'paid' },
+    });
+    check('a customer cannot set paid', blockedPaid.status === 403);
+    const waiting = await request('PATCH', `/api/admin/orders/${orderId}`, {
+        token: adminToken,
+        body: { status: 'awaiting_payment' },
+    });
+    check('admin can set awaiting payment', waiting.status === 200 && waiting.json.status === 'awaiting_payment');
+    const notes = await request('GET', '/api/notifications', { token: buyerTokenNow });
+    const paymentNote = ((notes.json && notes.json.notifications) || []).find((item) => item.type === 'payment_request' && item.order_id === orderId);
+    check('awaiting payment notifies only that shopper', notes.status === 200 && paymentNote && paymentNote.highlight === true);
+    const intruder = await signup('Miso Banda', 'miso.reader@example.com');
+    const intruderNotes = await request('GET', '/api/notifications', { token: intruder.json.token });
+    const leaked = ((intruderNotes.json && intruderNotes.json.notifications) || []).some((item) => item.order_id === orderId);
+    check('another account cannot list the notice', intruderNotes.status === 200 && !leaked);
+    const stolenRead = await request('POST', `/api/notifications/${paymentNote ? paymentNote.id : 0}/read`, { token: intruder.json.token });
+    check('another account cannot mark the notice read', stolenRead.status === 404);
+    const flagged = await request('POST', `/api/orders/${orderId}/payment`, {
+        token: buyerTokenNow,
+        body: { reference: 'MM9TEST', note: 'Sent', status: 'paid' },
+    });
+    check('I\'ve paid leaves the order awaiting payment', flagged.status === 200 && flagged.json.order.status === 'awaiting_payment' && flagged.json.order.payment.submitted === true);
+    const customerApprove = await request('POST', `/api/admin/orders/${orderId}/approve-payment`, { token: buyerTokenNow });
+    check('a customer cannot approve payment', customerApprove.status === 403);
+    const approved = await request('POST', `/api/admin/orders/${orderId}/approve-payment`, { token: adminToken });
+    check('admin approval sets paid', approved.status === 200 && approved.json.status === 'paid');
+    const after = await request('GET', `/api/orders/${orderId}`, { token: buyerTokenNow });
+    const history = after.json.order.history || [];
+    check('paid is in the history after approval', after.json.order.status === 'paid' && history.some((entry) => entry.status === 'paid') && history.some((entry) => entry.status === 'awaiting_payment'));
+    const desk = await request('GET', '/api/admin/orders', { token: adminToken });
+    check('revenue excludes confirmed and awaiting payment', desk.json.revenue_statuses && desk.json.revenue_statuses.indexOf('paid') !== -1 && desk.json.revenue_statuses.indexOf('confirmed') === -1 && desk.json.revenue_statuses.indexOf('awaiting_payment') === -1);
+    const saved = await request('PUT', '/api/admin/settings/payment', {
+        token: adminToken,
+        body: { name: 'KT Clothing', number: '0977000111', network: 'Airtel' },
+    });
+    const shown = await request('GET', '/api/payment-settings', { token: buyerTokenNow });
+    check('payment instructions round-trip through Firestore', saved.status === 200 && shown.json.instructions && shown.json.instructions.number === '0977000111');
 }
 
 main().catch((err) => {
