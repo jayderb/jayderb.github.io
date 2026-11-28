@@ -733,18 +733,24 @@ header .menu-toggle {
 }
 
 .card-swatches {
-    position: absolute;
-    z-index: 2;
-    left: 50%;
-    bottom: 10px;
     display: flex;
     flex-wrap: nowrap;
     justify-content: center;
     max-width: calc(100% - 12px);
     padding: 2px;
-    transform: translateX(-50%);
     background: rgba(246, 243, 237, .94);
     border-radius: 999px;
+}
+
+/* Only the card photograph is the positioning context. A swatch
+   row outside .product-media stays in normal flow, so it cannot
+   pin itself to the viewport and cover a hero. */
+.product-media > .card-swatches {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
 }
 
 .card-swatch {
